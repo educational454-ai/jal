@@ -21,6 +21,7 @@ from components.charts import (
     render_rainfall_groundwater_chart
 )
 from styles.theme import get_current_theme
+from components.icons import svg_icon
 
 
 def render_overview_screen(df: pd.DataFrame, models: dict) -> None:
@@ -82,13 +83,15 @@ def render_overview_screen(df: pd.DataFrame, models: dict) -> None:
         total_records=total_obs_records,
         coverage_km2="~2,936 km²"
     )
-    st.caption("ℹ️ *Historical observations span 1996 through 2023. Discrete historical soundings reflect past monitoring rounds and do not represent live automated telemetry or current real-time groundwater conditions.*")
+    st.caption("*Historical observations span 1996 through 2023. Discrete historical soundings reflect past monitoring rounds and do not represent live automated telemetry or current real-time groundwater conditions.*")
 
     # 3. Groundwater Depth Explanation (MBGL & Physical Depth Categories)
-    st.markdown("""
+    bulb_svg = svg_icon("bulb", size=18, cls="ui-icon ui-icon-accent")
+    alert_svg = svg_icon("alert", size=14, cls="ui-icon-inline")
+    st.markdown(f"""
     <div class="overview-mbgl-card">
         <div class="overview-mbgl-title">
-            <span>💡</span>
+            {bulb_svg}
             <span>Understanding Groundwater Depth (MBGL) & Physical Categories</span>
         </div>
         <div class="overview-mbgl-grid">
@@ -99,7 +102,7 @@ def render_overview_screen(df: pd.DataFrame, models: dict) -> None:
                     <li><b>Larger MBGL number (e.g., 10.5 m):</b> Water is <b>deeper underground</b> (deeper / drawn down).</li>
                 </ul>
                 <span style="font-size: 0.82rem; color: var(--text-muted);">
-                ⚠️ <b>Classification Distinction:</b> Depth categories below are project-defined physical reference bands for visual interpretation. They are <b>not</b> official Central Ground Water Board (CGWB) administrative categorizations (Safe, Semi-Critical, Critical, Over-Exploited), which evaluate annual recharge vs. extraction budgets across the entire taluka.
+                {alert_svg}<b>Classification Distinction:</b> Depth categories below are project-defined physical reference bands for visual interpretation. They are <b>not</b> official Central Ground Water Board (CGWB) administrative categorizations (Safe, Semi-Critical, Critical, Over-Exploited), which evaluate annual recharge vs. extraction budgets across the entire taluka.
                 </span>
             </div>
             <div class="overview-mbgl-tiers">
@@ -125,9 +128,9 @@ def render_overview_screen(df: pd.DataFrame, models: dict) -> None:
     st.caption("Select a tab below to explore multi-decadal trends, seasonal monsoon recharge, or antecedent rainfall relationships.")
     
     tab_trends, tab_seasonal, tab_rainfall = st.tabs([
-        "📈 Regional Groundwater Trends",
-        "🌧️ Seasonal Recovery (May vs. Nov)",
-        "📊 Rainfall & Groundwater Relationship"
+        "Regional Groundwater Trends",
+        "Seasonal Recovery (May vs. Nov)",
+        "Rainfall & Groundwater Relationship"
     ])
 
     # Tab 1: Regional Groundwater Trends
@@ -186,7 +189,7 @@ def render_overview_screen(df: pd.DataFrame, models: dict) -> None:
                 <li><b>4 stations</b> reflect older survey years in this research dataset (Zendewadi: May 2022, Saswad: Aug 2006, Waghapur: Aug 1997, Walha: Jan 1997).</li>
             </ul>
             <span style="color: var(--callout-text-secondary); font-size: 0.83rem;">
-            ⚠️ <b>Non-Synoptic Warning:</b> Because soundings span 26 years (1997–2023) and multiple seasons, this table does <b>not</b> represent a single current regional water table. The arithmetic mean of these soundings (6.88 m MBGL) must not be interpreted as a current regional reading.
+            <b>Non-Synoptic Warning:</b> Because soundings span 26 years (1997–2023) and multiple seasons, this table does <b>not</b> represent a single current regional water table. The arithmetic mean of these soundings (6.88 m MBGL) must not be interpreted as a current regional reading.
             </span>
         </div>
         """,
@@ -203,7 +206,7 @@ def render_seasonal_analysis_content(df: pd.DataFrame, theme: str = "light") -> 
     seasonal_data = get_seasonal_matched_comparison(df)
     
     if not seasonal_data["has_data"] or seasonal_data["count"] < 2:
-        st.info("ℹ️ Insufficient matched May and November observations available to compute seasonal paired statistics.")
+        st.info("Insufficient matched May and November observations available to compute seasonal paired statistics.")
         return
 
     count = seasonal_data["count"]
@@ -252,7 +255,7 @@ def render_seasonal_analysis_content(df: pd.DataFrame, theme: str = "light") -> 
                 <li><b>Negative depth change (November − May &lt; 0):</b> Because November MBGL is lower than May MBGL, the net change is negative, indicating a <b>seasonal water-table rise</b> (recharge and elevation gain).</li>
             </ul>
             <span style="color: var(--callout-text-secondary); font-size: 0.83rem;">
-            ℹ️ <b>Methodological Note:</b> This analysis is an empirical historical comparison of strictly matched station-year observations (1996–2022), <b>not a predictive model or forecast</b>. Seasonal water-table changes reflect net dynamic hydrological balance — monsoon precipitation infiltration and return flows minus baseflow discharges and local unmetered agricultural pumping extraction.
+            <b>Methodological Note:</b> This analysis is an empirical historical comparison of strictly matched station-year observations (1996–2022), <b>not a predictive model or forecast</b>. Seasonal water-table changes reflect net dynamic hydrological balance — monsoon precipitation infiltration and return flows minus baseflow discharges and local unmetered agricultural pumping extraction.
             </span>
         </div>
         """,
@@ -271,7 +274,7 @@ def render_rainfall_relationship_content(df: pd.DataFrame, theme: str = "light")
     corr_data = get_rainfall_groundwater_correlations(df)
     
     if not corr_data["has_data"] or corr_data["n_obs"] < 5:
-        st.info("ℹ️ Insufficient antecedent rainfall and groundwater observations available to compute relationship metrics.")
+        st.info("Insufficient antecedent rainfall and groundwater observations available to compute relationship metrics.")
         return
 
     # Interactive Lookback Window Selector

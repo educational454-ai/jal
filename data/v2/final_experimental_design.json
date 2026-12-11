@@ -1,0 +1,78 @@
+{
+    "primary_target": "target_gwl_next_quarter",
+    "primary_metric": "RMSE",
+    "evaluation_metrics": [
+        "MAE",
+        "RMSE",
+        "R2",
+        "Bias"
+    ],
+    "track_A": {
+        "history": "H0",
+        "samples": {
+            "train": 417,
+            "validation": 85,
+            "test": 88
+        }
+    },
+    "track_B": {
+        "history": "H3",
+        "sequence_length": 4,
+        "samples": {
+            "train": 292,
+            "validation": 59,
+            "test": 30
+        }
+    },
+    "sequence_feature_configuration": "H06_integrated_compact",
+    "sequence_configuration_status": "Provisional, subject to validation-based screening",
+    "dynamic_features": [
+        "gwl_current",
+        "month_sin",
+        "month_cos",
+        "quarter_sin",
+        "quarter_cos",
+        "rainfall_idw_sum_7d",
+        "rainfall_idw_sum_30d",
+        "rainfall_idw_sum_90d",
+        "rainfall_idw_sum_180d",
+        "rainfall_idw_sum_365d",
+        "rainfall_idw_max_30d",
+        "rainfall_idw_wet_days_90d",
+        "rainfall_idw_consecutive_dry_days",
+        "rainfall_idw_api_98",
+        "rainfall_idw_monsoon_to_date_mm",
+        "temperature_c_mean_90d",
+        "temperature_c_mean_365d",
+        "evaporative_deficit_90d",
+        "evaporative_deficit_365d",
+        "rootzone_moisture_mean_30d",
+        "rootzone_moisture_mean_90d",
+        "rootzone_moisture_mean_365d",
+        "soil_moisture_l4_mean_180d",
+        "rootzone_moisture_change_30d",
+        "rootzone_moisture_change_90d",
+        "total_runoff_mm_sum_90d",
+        "total_runoff_mm_sum_365d"
+    ],
+    "static_features": [
+        "bdod_0_30cm_g_cm3",
+        "clay_0_30cm_pct",
+        "sand_0_30cm_pct",
+        "bdod_30_100cm_g_cm3",
+        "clay_30_100cm_pct",
+        "sand_30_100cm_pct",
+        "cfvo_30_100cm_vol_pct",
+        "elevation_m",
+        "slope_deg",
+        "northness",
+        "eastness",
+        "tpi_330m",
+        "tpi_990m"
+    ],
+    "scaling_policy": "Fit preprocessing on training data only",
+    "wavelet_policy": "Transform each historical input window independently without using future observations",
+    "test_policy": "No further feature selection, model fitting or hyperparameter tuning using test outcomes.",
+    "prior_exploratory_exposure": "Earlier exploratory data analysis included the full historical dataset. The test partition is therefore not a completely untouched confirmatory holdout.",
+    "random_state": 42
+}

@@ -1,6 +1,7 @@
 """Sidebar navigation and branding component."""
 import streamlit as st
 from styles.theme import get_current_theme
+from components.icons import svg_icon
 
 
 def render_sidebar() -> str:
@@ -10,9 +11,10 @@ def render_sidebar() -> str:
         The label of the currently selected screen.
     """
     with st.sidebar:
-        st.markdown("""
+        droplet = svg_icon("droplet", size=18, cls="ui-icon ui-icon-accent")
+        st.markdown(f"""
         <div class="sidebar-brand">
-            <div class="sidebar-brand-name">💧 BhujalDrishti</div>
+            <div class="sidebar-brand-name">{droplet}<span>BhujalDrishti</span></div>
             <div class="sidebar-brand-tagline">JalRakshak AI • Groundwater Intelligence</div>
         </div>
         """, unsafe_allow_html=True)
@@ -22,7 +24,7 @@ def render_sidebar() -> str:
         theme_index = 0 if current_theme == "light" else 1
         selected_theme_label = st.radio(
             "Theme",
-            ["☀️ Light", "🌙 Dark"],
+            ["Light", "Dark"],
             index=theme_index,
             horizontal=True,
             key="theme_selector_radio",
@@ -39,10 +41,10 @@ def render_sidebar() -> str:
         screen = st.radio(
             "Navigation",
             [
-                "📊 Overview Dashboard",
-                "🗺️ Groundwater Map",
-                "🔮 Next-Observation Forecast",
-                "🛡️ Decision Support"
+                "Overview Dashboard",
+                "Groundwater Map",
+                "Next-Observation Forecast",
+                "Decision Support"
             ],
             index=0,
             label_visibility="collapsed"

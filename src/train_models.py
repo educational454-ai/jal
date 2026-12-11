@@ -134,6 +134,10 @@ def evaluate_models():
     models_fc = {
         'Baseline (Persistence: gw_now)': None,
         'Random Forest Regressor': RandomForestRegressor(n_estimators=200, max_depth=8, random_state=42),
+        'Gradient Boosting Regressor': GradientBoostingRegressor(
+            n_estimators=150, learning_rate=0.05, max_depth=3,
+            min_samples_leaf=5, subsample=0.8, random_state=42
+        ),
         'HistGradientBoosting': HistGradientBoostingRegressor(max_iter=150, max_depth=5, random_state=42)
     }
     
@@ -175,6 +179,7 @@ def evaluate_models():
     os.makedirs("models", exist_ok=True)
     joblib.dump(fitted_models_map['Random Forest'], "models/rf_mapping_model.joblib")
     joblib.dump(fitted_models_fc['Random Forest Regressor'], "models/rf_forecast_model.joblib")
+    joblib.dump(fitted_models_fc['Gradient Boosting Regressor'], "models/gb_forecast_model.joblib")
     joblib.dump(q10_model, "models/forecast_q10.joblib")
     joblib.dump(q90_model, "models/forecast_q90.joblib")
     
@@ -185,6 +190,8 @@ def evaluate_models():
     metadata = {
         'split_year': split_year,
         'split_date': f"{split_year}-01-01",
+        'active_forecast_model': 'Gradient Boosting Regressor',
+        'active_forecast_model_file': 'models/gb_forecast_model.joblib',
         'task_description': 'Next recorded monitoring observation forecasting (irregular event horizon)',
         'evaluation_period': {
             'train_obs_range': [str(df_fc.loc[train_mask_fc, 'date_dt'].min().date()), str(df_fc.loc[train_mask_fc, 'date_dt'].max().date())],

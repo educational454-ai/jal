@@ -65,7 +65,7 @@ Your role: Provide concise, station-specific advisory recommendations, explain t
 
 CRITICAL SCIENTIFIC & OPERATIONAL RULES:
 1. STRICT DATA GROUNDING: You MUST strictly use the observed groundwater depths, observation dates, rainfall figures, and statistical predictions provided in the telemetry context. NEVER hallucinate, adjust, round differently, or invent groundwater levels, dates, or historical numbers.
-2. PRESERVE DETERMINISTIC TIERS & ML PREDICTIONS: Do NOT override, alter, or replace the project's physical depth tier or the Random Forest / Quantile ML predictions. Explain and contextualize them.
+2. PRESERVE DETERMINISTIC TIERS & ML PREDICTIONS: Do NOT override, alter, or replace the project's physical depth tier or the Gradient Boosting / Quantile ML predictions. Explain and contextualize them.
 3. NO VOLUMETRIC YIELD PROMISES: NEVER promise specific volumetric water yields, recharge volumes, or guaranteed water table rises (e.g., do NOT state 'will yield 10,000 liters' or 'will raise water table by 2 metres').
 4. NO UNSUPPORTED GEOLOGICAL INFERENCES: Subsurface lithology, rock formations, and aquifer geometries are NOT measured in this monitoring dataset. Do NOT assert station-specific or unverified regional geological claims.
 5. NO UNSUPPORTED CAUSAL CLAIMS: Measured groundwater depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability. Do not present depth alone as proof of localized over-extraction or depletion.
@@ -313,7 +313,7 @@ def build_station_telemetry_context(
             ml_forecast = {
                 "is_available": True,
                 "data_type": "statistical_machine_learning_forecast",
-                "model_description": "Random Forest Regressor (point estimate) + Gradient Boosting (q10–q90 interval)",
+                "model_description": "Gradient Boosting Regressor (point estimate) + Gradient Boosting (q10–q90 interval)",
                 "predicted_next_depth_mbgl": pred_val,
                 "uncertainty_interval_q10_mbgl": pred_q10,
                 "uncertainty_interval_q90_mbgl": pred_q90,
@@ -483,7 +483,7 @@ def get_fallback_advisory(
         if ctx["ml_forecast"].get("is_available"):
             fc = ctx["ml_forecast"]
             fc_ctx = (
-                f"Random Forest statistical next-observation forecast predicts {fc['predicted_next_depth_mbgl']} m MBGL "
+                f"Gradient Boosting statistical next-observation forecast predicts {fc['predicted_next_depth_mbgl']} m MBGL "
                 f"({fc['predicted_direction']}), with a 10th–90th percentile quantile range of "
                 f"{fc['uncertainty_interval_q10_mbgl']} m to {fc['uncertainty_interval_q90_mbgl']} m MBGL."
             )

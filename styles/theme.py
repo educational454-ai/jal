@@ -116,6 +116,7 @@ def apply_theme(theme: str = None) -> None:
         {css_content}
         
         :root {{
+            color-scheme: {theme};
             --bg-primary: {palette['bg_primary']};
             --bg-secondary: {palette['bg_secondary']};
             --bg-surface: {palette['bg_surface']};
@@ -147,9 +148,30 @@ def apply_theme(theme: str = None) -> None:
         }}
         
         /* Direct container backgrounds based on active theme */
-        .stApp {{
+        .stApp,
+        .stAppViewContainer,
+        section[data-testid="stMain"] {{
+            color-scheme: {theme};
             background-color: {palette['bg_primary']} !important;
             color: {palette['text_primary']} !important;
+        }}
+
+        /* Top Streamlit Toolbar / Header Theme Alignment */
+        header[data-testid="stHeader"] {{
+            background-color: {palette['bg_primary']} !important;
+            border-bottom: 1px solid {palette['border']} !important;
+            color: {palette['text_secondary']} !important;
+            height: 3.1rem !important;
+        }}
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] svg,
+        div[data-testid="stToolbar"] button,
+        div[data-testid="stToolbar"] span {{
+            color: {palette['text_secondary']} !important;
+            fill: {palette['text_secondary']} !important;
+        }}
+        div[data-testid="stDecoration"] {{
+            display: none !important;
         }}
 
         /* Sidebar Complete Theme Integration */

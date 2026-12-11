@@ -1,0 +1,33 @@
+{
+    "target": "target_gwl_next_quarter",
+    "primary_metric": "RMSE",
+    "forecast_definition": "Next calendar-quarter groundwater depth",
+    "test_cohort_sizes": {
+        "A": 88,
+        "B": 30
+    },
+    "total_evaluations": 46,
+    "primary_comparisons": 28,
+    "individual_seed_evaluations": 18,
+    "validation_selected_models": {
+        "A": "A_gradient_boosting",
+        "B": "DL1_groundwater_Wavelet_Attention_LSTM_ensemble"
+    },
+    "test_evaluation_performed": true,
+    "retraining_performed": false,
+    "test_based_model_selection": false,
+    "ensemble_method": "Equal-weight mean of three seed predictions",
+    "residual_definition": "Predicted minus observed",
+    "limitations": [
+        "Small matched test cohort of 30 observations",
+        "Repeated observations within monitoring stations",
+        "Unequal temporal spacing between observations",
+        "Test period previously explored descriptively during EDA",
+        "Retrospective environmental reanalysis inputs",
+        "No independent external spatial validation",
+        "Seed variability is not a generalization confidence interval",
+        "Station and month subgroup metrics are descriptive",
+        "Custom attention layer emits a build-method warning",
+        "Architecture comparisons do not isolate causal effects"
+    ]
+}

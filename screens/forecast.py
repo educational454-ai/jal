@@ -14,6 +14,7 @@ from components.callouts import (
     render_cqr_calibration_expander,
 )
 from styles.theme import get_current_theme
+from components.icons import svg_icon
 
 
 def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
@@ -29,7 +30,7 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             This module forecasts the expected groundwater depth (m MBGL) at the <b>next recorded Central Ground Water Board (CGWB) monitoring survey</b> 
             for an eligible monitoring well. Predictions are generated using historical depth soundings, antecedent precipitation lookbacks, and seasonal indicators.
             <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); font-size: 0.83rem; color: var(--callout-text-secondary, var(--text-secondary));">
-                ⚠️ <b>Temporal Horizon Notice:</b> This model predicts the next discrete observation event when physical manual soundings occur. 
+                <b>Temporal Horizon Notice:</b> This model predicts the next discrete observation event when physical manual soundings occur. 
                 It is <b>NOT necessarily a fixed 90-day forecast</b>, nor is it a live or continuous real-time groundwater prediction.
             </div>
         </div>
@@ -45,7 +46,7 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
         key="forecast_station_select",
         help="Select an eligible CGWB monitoring station to view latest conditions, simulate rainfall scenarios, and inspect machine learning forecasts."
     )
-    st.caption("ℹ️ *Station Eligibility: 9 of the 11 CGWB monitoring stations in Purandar Taluka are available for forecasting because the other 2 stations have fewer than 10 historical groundwater observations. These 2 stations remain fully included in the project's historical monitoring and geospatial map data; they are only excluded from this forecast selector.*")
+    st.caption("*Station Eligibility: 9 of the 11 CGWB monitoring stations in Purandar Taluka are available for forecasting because the other 2 stations have fewer than 10 historical groundwater observations. These 2 stations remain fully included in the project's historical monitoring and geospatial map data; they are only excluded from this forecast selector.*")
     
     station_df = df[df['station'] == station_sel].sort_values('date').copy()
     latest_record = station_df.iloc[-1]
@@ -122,7 +123,7 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             fc_html = f"""
             <div class="forecast-summary-card">
                 <div>
-                    <div class="forecast-card-eyebrow">Random Forest Point Estimate · Next CGWB Observation</div>
+                    <div class="forecast-card-eyebrow">Gradient Boosting Point Estimate · Next CGWB Observation</div>
                     <div class="forecast-depth-display">
                         <span class="forecast-depth-val">{pred_val:.2f}</span>
                         <span class="forecast-depth-unit">m MBGL</span>
@@ -160,12 +161,14 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             
         with c_cond:
             is_extrap = bool(latest_record.get('is_rainfall_extrapolated', 0))
+            warn_svg = svg_icon("alert", size=14)
+            ok_svg = svg_icon("check", size=14)
             extrap_pill = (
-                '<div class="conditions-status-pill" style="background-color: rgba(245, 158, 11, 0.14); border: 1px solid var(--badge-moderate-border); color: var(--badge-moderate-text);">'
-                '<span>⚠️</span><span>Outside 4-point IMD grid (lookback extrapolated)</span></div>'
+                f'<div class="conditions-status-pill" style="background-color: rgba(245, 158, 11, 0.14); border: 1px solid var(--badge-moderate-border); color: var(--badge-moderate-text);">'
+                f'<span>{warn_svg}</span><span>Outside 4-point IMD grid (lookback extrapolated)</span></div>'
             ) if is_extrap else (
-                '<div class="conditions-status-pill" style="background-color: rgba(16, 185, 129, 0.14); border: 1px solid var(--badge-shallow-border); color: var(--badge-shallow-text);">'
-                '<span>✓</span><span>Station within 4-point IMD grid coverage</span></div>'
+                f'<div class="conditions-status-pill" style="background-color: rgba(16, 185, 129, 0.14); border: 1px solid var(--badge-shallow-border); color: var(--badge-shallow-text);">'
+                f'<span>{ok_svg}</span><span>Station within 4-point IMD grid coverage</span></div>'
             )
             
             cond_html = f"""
@@ -203,9 +206,9 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
 
         # 4. Organized Progressive Disclosure via Secondary Tabs
         tab_viz, tab_eval, tab_tech = st.tabs([
-            "📈 Forecast Visualization & Scenarios",
-            "📊 Model Evaluation & Baseline Comparison",
-            "🔬 Research Methodology & Uncertainty Calibration"
+            "Forecast Visualization & Scenarios",
+            "Model Evaluation & Baseline Comparison",
+            "Research Methodology & Uncertainty Calibration"
         ])
 
         with tab_viz:
@@ -223,7 +226,7 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
                 theme=active_theme
             )
             st.caption(
-                f"ℹ️ *Inverted y-axis (top is shallower, bottom is deeper MBGL). Points depict discrete in-situ CGWB physical soundings. "
+                f"*Inverted y-axis (top is shallower, bottom is deeper MBGL). Points depict discrete in-situ CGWB physical soundings. "
                 f"The amber diamond denotes the model's next-observation point estimate ({pred_val:.2f} m MBGL) with its uncalibrated q10–q90 band "
                 f"({lower_b:.2f} m to {upper_b:.2f} m). Note: The displayed approximate {est_pred_date.strftime('%B %Y')} event date is illustrative, "
                 f"calculated using the overall held-out test-set median observation interval of 92 days; it is NOT a station-specific survey schedule "
@@ -234,14 +237,15 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
 
             # B. Uncertainty Quantification Section
             st.subheader("Prediction Uncertainty: Uncalibrated q10–q90 Prediction Band")
+            activity_svg = svg_icon("activity", size=18, cls="ui-icon ui-icon-accent")
             unc_html = f"""
             <div class="uncertainty-card">
                 <div class="uncertainty-title">
-                    <span>📐</span>
+                    {activity_svg}
                     <span>Uncertainty Quantification for {station_sel} (Gradient Boosting Quantile Models)</span>
                 </div>
                 <div style="font-size: 0.84rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 12px;">
-                    <b>Model Distinction & Uncertainty Range:</b> The Random Forest produces the point estimate, while separate Gradient Boosting Quantile Models (<tt>q10</tt> and <tt>q90</tt>) produce the q10–q90 prediction interval. 
+                    <b>Model Distinction & Uncertainty Range:</b> The Gradient Boosting Regressor produces the point estimate, while separate Gradient Boosting Quantile Models (<tt>q10</tt> and <tt>q90</tt>) produce the q10–q90 prediction interval. 
                     Because groundwater fluctuates with localized weather and pumping, this interval represents the expected uncertainty envelope between the 10th and 90th percentiles.
                 </div>
                 <div class="uncertainty-grid">
@@ -270,38 +274,38 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             """
             st.markdown(unc_html, unsafe_allow_html=True)
             st.caption(
-                "⚠️ *Important Scientific Clarification: The Random Forest produces the point estimate, while separate Gradient Boosting Quantile Models produce the q10–q90 interval. "
-                "This interval is an experimental uncertainty estimate with observed undercoverage (57.26% test coverage vs 80.0% nominal target); "
-                "it is NOT a calibrated 80% confidence interval. Actual model outputs are preserved without artificial widening.*"
+                f"*Important Scientific Clarification: The Gradient Boosting Regressor produces the point estimate, while separate Gradient Boosting Quantile Models produce the q10–q90 interval. "
+                f"This interval is an experimental uncertainty estimate with observed undercoverage ({emp_cov:.2f}% test coverage vs 80.0% nominal target); "
+                f"it is NOT a calibrated 80% confidence interval. Actual model outputs are preserved without artificial widening.*"
             )
 
             st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
 
-            # C. Rainfall What-If Sensitivity Simulator
-            st.subheader("Rainfall What-If Analysis (Hypothetical Sensitivity Simulation)")
+            # C. Moisture / Evaporative Demand What-If Sensitivity Simulator
+            st.subheader("Moisture & Evaporative Stress What-If Analysis (Hypothetical Sensitivity Simulation)")
             st.markdown("""
             <div class="sensitivity-card">
                 <div class="sensitivity-header">
-                    <div class="sensitivity-title">Simulate Antecedent Rainfall Scenarios (-50% to +50%)</div>
+                    <div class="sensitivity-title">Simulate Antecedent Moisture / Evaporative Demand Scenarios (-50% to +50%)</div>
                     <div class="sensitivity-sub">
-                        Evaluate machine learning model responsiveness by applying uniform proportional scaling to antecedent cumulative rainfall features (30d, 90d, 180d, 365d). 
-                        For example, setting the slider to -30% simulates a severe drought scenario, while +30% simulates a high-precipitation monsoon.
+                        Evaluate Track A Gradient Boosting responsiveness by inversely scaling antecedent ERA5-Land potential evaporation features (90d and 365d). 
+                        For example, -30% simulates drier high-evaporation stress (+30% PE), while +30% simulates cooler/wetter low-evaporation conditions (-30% PE).
                     </div>
                     <div style="margin-top: 6px; font-size: 0.77rem; color: var(--callout-text-secondary, var(--text-secondary));">
-                        ⚠️ <b>Sensitivity Experiment Distinction:</b> This is a mathematical what-if sensitivity experiment to inspect model behavior. It is <b>NOT an operational rainfall forecast or a weather forecast</b>, and does not provide a guarantee of physical aquifer recharge.
+                        <b>Sensitivity Experiment Distinction:</b> This is a mathematical what-if sensitivity experiment to inspect model behavior. It is <b>NOT an operational rainfall forecast or a weather forecast</b>, and does not provide a guarantee of physical aquifer recharge.
                     </div>
                 </div>
             </div>
             """, unsafe_allow_html=True)
             
             st.slider(
-                "Hypothetical Rainfall Scaling Factor",
+                "Hypothetical Moisture / Climate Adjustment Factor",
                 min_value=-50,
                 max_value=50,
                 step=5,
                 format="%d%%",
                 key="forecast_rain_slider",
-                help="Hypothetical sensitivity adjustment: scales antecedent 30d–365d cumulative rainfall features to simulate drought (-30%) or wet (+30%) conditions. Note: this is a sensitivity simulation, not a weather forecast."
+                help="Hypothetical sensitivity adjustment: inversely scales antecedent 90d–365d ERA5-Land potential evaporation features to simulate drier (-30%) or wetter (+30%) conditions. Note: this is a sensitivity simulation, not a weather forecast."
             )
 
             # Side-by-side scenario comparison cards
@@ -322,12 +326,12 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
                 <div class="scenario-card">
                     <div class="scenario-card-eyebrow">Baseline Prediction (0% Adjustment)</div>
                     <div class="scenario-card-val">{pred_val:.2f} <span style="font-size: 0.9rem; font-weight: 500;">m MBGL</span></div>
-                    <div class="scenario-card-sub">Standard antecedent rainfall features as observed</div>
+                    <div class="scenario-card-sub">Observed SoilGrids &amp; ERA5-Land climate features</div>
                 </div>
                 <div class="scenario-card">
                     <div class="scenario-card-eyebrow">Simulated Scenario ({rain_label})</div>
                     <div class="scenario-card-val" style="color: var(--teal-accent);">{scen_val:.2f} <span style="font-size: 0.9rem; font-weight: 500;">m MBGL</span></div>
-                    <div class="scenario-card-sub">Depth under {rain_label} cumulative rainfall scaling</div>
+                    <div class="scenario-card-sub">Depth under {rain_label} climate moisture / PE scaling</div>
                 </div>
                 <div class="scenario-card">
                     <div class="scenario-card-eyebrow">Net Scenario Impact vs Baseline</div>
@@ -337,34 +341,46 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             </div>
             """
             st.markdown(sim_html, unsafe_allow_html=True)
-            st.caption("ℹ️ *Applies proportional scaling to antecedent 30d–365d cumulative rainfall features as a hypothetical sensitivity experiment, not a weather forecast or guarantee of physical aquifer recharge.*")
+            st.caption("*Applies inverse proportional scaling to antecedent 90d–365d ERA5-Land potential evaporation features as a hypothetical sensitivity experiment, not a weather forecast or guarantee of physical aquifer recharge.*")
 
         with tab_eval:
             # A. Held-Out Evaluation Cards
-            st.subheader("Held-Out Test Evaluation Results (2018–2023, n=124 events)")
+            gb_mae = float(model_metrics['mae'])
+            gb_rmse = float(model_metrics['rmse'])
+            gb_r2 = float(model_metrics['r2'])
+            pers_mae = float(model_metrics['pers_mae'])
+            pers_rmse = float(model_metrics['pers_rmse'])
+            pers_r2 = float(model_metrics.get('pers_r2', -0.153))
+            test_n = int(meta.get('evaluation_period', {}).get('test_sample_count', 88))
+            mae_red = ((pers_mae - gb_mae) / pers_mae) * 100.0 if pers_mae else 0.0
+            rmse_red = ((pers_rmse - gb_rmse) / pers_rmse) * 100.0 if pers_rmse else 0.0
+            unexplained_pct = (1.0 - gb_r2) * 100.0
+
+            st.subheader(f"Held-Out Test Evaluation Results (2019–2023, n={test_n} events)")
             render_evaluation_result_cards(
-                rf_mae=model_metrics['rf_mae'],
-                rf_rmse=model_metrics['rf_rmse'],
-                rf_r2=model_metrics['rf_r2'],
-                pers_mae=model_metrics['pers_mae'],
-                pers_rmse=model_metrics['pers_rmse'],
+                rf_mae=gb_mae,
+                rf_rmse=gb_rmse,
+                rf_r2=gb_r2,
+                pers_mae=pers_mae,
+                pers_rmse=pers_rmse,
                 emp_cov=emp_cov,
                 avg_width=avg_width,
-                pers_r2=model_metrics.get('pers_r2', -0.233)
+                pers_r2=pers_r2,
+                model_name="Gradient Boosting Model (Track A)"
             )
 
             # B. Performance Synthesis Box
             st.markdown(
-                """
+                f"""
                 <div class="perf-synthesis-box">
-                    <b>Performance Synthesis & Practical Scope:</b> The temporal Random Forest model outperforms the persistence baseline (<tt>gw_now</tt>) on the held-out test split (2018–2023, <i>n</i>=124), achieving a <b>23.8% reduction in MAE</b> (2.092 m vs 2.744 m) and a <b>21.8% reduction in RMSE</b> (2.899 m vs 3.709 m). However, an <i>R</i>² of <b>0.247</b> and an MAE of <b>~2.09 m</b> indicate that predictive performance remains limited, reflecting the hydrogeological complexity of Deccan basalt aquifers and irregular sounding intervals. These metrics apply strictly to the temporal next-observation forecast and should not be conflated with the spatial mapping model (LOSO-CV <i>R</i>² = 0.022) or separate exploratory notebook experiments. The model is a research prototype and is <b>not suitable for unrestricted operational deployment</b> without on-site validation.
+                    <b>Performance Synthesis & Practical Scope:</b> The Track A Gradient Boosting Regressor (<tt>H09_soil_climate_compact</tt>, combining CGWB depth, SoilGrids, and ERA5-Land climate covariates) outperforms the persistence baseline (<tt>gw_now</tt>) on the held-out v2 test split (2019–2023, <i>n</i>={test_n}), achieving a <b>{mae_red:.1f}% reduction in MAE</b> ({gb_mae:.3f} m vs {pers_mae:.3f} m) and a <b>{rmse_red:.1f}% reduction in RMSE</b> ({gb_rmse:.3f} m vs {pers_rmse:.3f} m), with <i>R</i>² = <b>{gb_r2:.3f}</b>. While substantially stronger than rainfall-only baselines, ~{unexplained_pct:.0f}% of variance remains unexplained due to fractured Deccan basalt heterogeneity and unmeasured extraction. These metrics apply strictly to the temporal next-quarter forecast and should not be conflated with the spatial mapping model (LOSO-CV <i>R</i>² = 0.022). The model is a research prototype and is <b>not suitable for unrestricted operational deployment</b> without on-site validation.
                 </div>
                 """,
                 unsafe_allow_html=True
             )
 
             # C. Plain-English Metric Definitions Card
-            st.markdown("""
+            st.markdown(f"""
             <div class="metric-def-grid">
                 <div class="metric-def-card">
                     <div class="metric-def-header">
@@ -375,9 +391,9 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
                         The average vertical difference in metres between the model's predicted water depth and the actual depth measured by surveyors.
                     </div>
                     <div class="metric-def-values">
-                        • <b>Random Forest:</b> 2.092 m<br>
-                        • <b>Persistence Baseline:</b> 2.744 m<br>
-                        • <b>Improvement:</b> +23.8% error reduction
+                        • <b>Gradient Boosting:</b> {gb_mae:.3f} m<br>
+                        • <b>Persistence Baseline:</b> {pers_mae:.3f} m<br>
+                        • <b>Improvement:</b> +{mae_red:.1f}% error reduction
                     </div>
                 </div>
                 <div class="metric-def-card">
@@ -389,9 +405,9 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
                         Similar to MAE, but squares errors before taking the root, penalizing large prediction mistakes more severely than small ones.
                     </div>
                     <div class="metric-def-values">
-                        • <b>Random Forest:</b> 2.899 m<br>
-                        • <b>Persistence Baseline:</b> 3.709 m<br>
-                        • <b>Improvement:</b> +21.8% error reduction
+                        • <b>Gradient Boosting:</b> {gb_rmse:.3f} m<br>
+                        • <b>Persistence Baseline:</b> {pers_rmse:.3f} m<br>
+                        • <b>Improvement:</b> +{rmse_red:.1f}% error reduction
                     </div>
                 </div>
                 <div class="metric-def-card">
@@ -403,9 +419,9 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
                         The proportion of groundwater fluctuations explained by the model compared to predicting a simple horizontal historical mean.
                     </div>
                     <div class="metric-def-values">
-                        • <b>Random Forest:</b> 0.247<br>
-                        • <b>Persistence Baseline:</b> -0.233<br>
-                        • <b>Context:</b> ~75% of variance remains unexplained
+                        • <b>Gradient Boosting:</b> {gb_r2:.3f}<br>
+                        • <b>Persistence Baseline:</b> {pers_r2:.3f}<br>
+                        • <b>Context:</b> ~{unexplained_pct:.0f}% of variance remains unexplained
                     </div>
                 </div>
             </div>
@@ -415,7 +431,7 @@ def render_forecast_screen(df: pd.DataFrame, models: dict) -> None:
             st.subheader("Forecast Horizon Context (Next-Observation Schedule)")
             render_horizon_callout(test_h, overall_h)
             st.caption(
-                "ℹ️ *Horizon Interpretation: The displayed approximate next-observation event date is illustrative, "
+                "*Horizon Interpretation: The displayed approximate next-observation event date is illustrative, "
                 "calculated using the overall held-out test-set median observation interval of 92 days. It is NOT a station-specific "
                 "survey schedule or a date predicted by the model.*"
             )

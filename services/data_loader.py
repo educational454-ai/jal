@@ -10,18 +10,59 @@ EXTRAPOLATED_STATIONS = {
 }
 
 
-@st.cache_data
-def load_data(filepath: str = "data/processed/purandar_groundwater_features.csv") -> pd.DataFrame:
-    """Load processed groundwater dataset with calendar lookbacks and extrapolation flags."""
-    df = pd.read_csv(filepath)
+_MONTH_TO_SEASON_TAG = {
+    1: "Rabi/Winter (Jan)",
+    3: "Rabi/Winter (Mar)",
+    5: "Pre-Monsoon (May)",
+    8: "Monsoon (Aug)",
+    11: "Post-Monsoon (Nov)",
+}
+
+
+def _normalize_dataset_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Ensure canonical column aliases exist whether loading v2 master or legacy CSVs."""
+    # Map v2 Master Dataset columns to canonical app telemetry columns without dropping v2 features
+    rename_or_alias = {
+        'station': 'Station',
+        'latitude': 'Latitude',
+        'longitude': 'Longitude',
+        'gw_level_mbgl': 'gwl_current',
+        'is_overflow': 'is_negative_gwl',
+        'rain_30d': 'rainfall_idw_sum_30d',
+        'rain_90d': 'rainfall_idw_sum_90d',
+        'rain_180d': 'rainfall_idw_sum_180d',
+        'rain_365d': 'rainfall_idw_sum_365d',
+    }
+    for canonical, source in rename_or_alias.items():
+        if canonical not in df.columns and source in df.columns:
+            df[canonical] = df[source]
+
     df['date'] = pd.to_datetime(df['date'])
-    
+    if 'year' not in df.columns:
+        df['year'] = df['date'].dt.year
+    if 'month' not in df.columns:
+        df['month'] = df['date'].dt.month
+    if 'quarter' not in df.columns:
+        df['quarter'] = df['date'].dt.quarter
+
+    if 'season_tag' not in df.columns:
+        df['season_tag'] = df['month'].map(
+            lambda m: _MONTH_TO_SEASON_TAG.get(int(m), f"Month {int(m)}")
+        )
+
     # Defensive verification of rainfall extrapolation flag
     if 'is_rainfall_extrapolated' not in df.columns:
         df['is_rainfall_extrapolated'] = df['station'].apply(
             lambda s: 1 if s in EXTRAPOLATED_STATIONS else 0
         )
     return df
+
+
+@st.cache_data
+def load_data(filepath: str = "data/v2/purandar_master_dataset_v2_full.csv") -> pd.DataFrame:
+    """Load processed groundwater dataset (v2 master with SoilGrids + ERA5-Land, or fallback)."""
+    df = pd.read_csv(filepath)
+    return _normalize_dataset_columns(df)
 
 
 def get_latest_per_station(df: pd.DataFrame) -> pd.DataFrame:

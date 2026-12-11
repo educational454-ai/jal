@@ -24,6 +24,7 @@ from services.gemini_service import (
     PROMPT_SCHEMA_VERSION,
 )
 from components.callouts import render_decision_support_advisory_notice
+from components.icons import svg_icon
 
 
 def render_ai_station_advisory_section(
@@ -34,9 +35,10 @@ def render_ai_station_advisory_section(
     """Render the AI-Powered Station Advisory workbench with caching, explicit trigger, and deterministic fallback."""
     st.markdown('<div class="ai-advisory-container">', unsafe_allow_html=True)
     
-    st.markdown("""
+    sparkles_svg = svg_icon("sparkles", size=18, cls="ui-icon-inline ui-icon-accent")
+    st.markdown(f"""
     <div class="ai-advisory-section-header">
-        <div class="ai-section-title">🤖 Station Advisory Workbench</div>
+        <div class="ai-section-title">{sparkles_svg}Station Advisory Workbench</div>
         <div class="ai-section-subtitle">Station-specific hydrogeological decision support synthesized via Gemini API with deterministic rule-based fallback</div>
     </div>
     """, unsafe_allow_html=True)
@@ -73,14 +75,14 @@ def render_ai_station_advisory_section(
         if gemini_configured:
             st.markdown(
                 f'<div style="margin-top: 28px; padding: 7px 12px; background-color: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.78rem; color: var(--teal-accent);">'
-                f'✨ <b>Gemini Ready:</b> <code>{model_id}</code>'
+                f'{svg_icon("sparkles", size=14, cls="ui-icon-inline")}<b>Gemini Ready:</b> <code>{model_id}</code>'
                 f'</div>',
                 unsafe_allow_html=True
             )
         else:
             st.markdown(
                 f'<div style="margin-top: 28px; padding: 7px 12px; background-color: var(--alert-warning-bg); border: 1px solid var(--alert-warning-border); border-radius: 6px; font-size: 0.78rem; color: var(--alert-warning-text);">'
-                f'ℹ️ <b>Baseline Active:</b> Key Unconfigured'
+                f'{svg_icon("info", size=14, cls="ui-icon-inline")}<b>Baseline Active:</b> Key Unconfigured'
                 f'</div>',
                 unsafe_allow_html=True
             )
@@ -89,10 +91,10 @@ def render_ai_station_advisory_section(
     st.markdown("""
     <div class="ds-advisory-intro-card">
         <b>How Station Advisories Work:</b> Select an eligible monitoring station and click <b>Generate Advisory</b> below. 
-        The system evaluates historical depth soundings, lookback precipitation, project reference tiers, and the Random Forest ML forecast to generate practical conservation actions.
+        The system evaluates historical depth soundings, lookback precipitation, project reference tiers, and the Gradient Boosting ML forecast to generate practical conservation actions.
         <div style="margin-top: 6px; font-size: 0.80rem; color: var(--text-secondary);">
             • <b>Deterministic Heuristic vs. Gemini AI:</b> If Gemini API is configured, it synthesizes clear natural-language explanations; if unconfigured or unreachable, the verified deterministic heuristic baseline is displayed.<br>
-            • <b>Model Boundary:</b> Gemini provides narrative synthesis and explanations; it does <b>NOT</b> generate or replace the Random Forest machine learning forecast.
+            • <b>Model Boundary:</b> Gemini provides narrative synthesis and explanations; it does <b>NOT</b> generate or replace the Gradient Boosting machine learning forecast.
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -112,14 +114,14 @@ def render_ai_station_advisory_section(
     with col_btn1:
         if not is_cached:
             generate_clicked = st.button(
-                f"✨ Generate Advisory for {selected_st}",
+                f"Generate Advisory for {selected_st}",
                 key=f"ds_btn_gen_{selected_st}",
                 type="primary",
                 help=f"Synthesize an explainable advisory for {selected_st} using Gemini (or project heuristic fallback)."
             )
         else:
             regenerate_clicked = st.button(
-                f"🔄 Refresh / Regenerate ({selected_st})",
+                f"Refresh / Regenerate ({selected_st})",
                 key=f"ds_btn_regen_{selected_st}",
                 help="Invalidate current cached advisory and re-query Gemini API."
             )
@@ -133,9 +135,10 @@ def render_ai_station_advisory_section(
     # Render Panel Content
     if not is_cached:
         # User has not clicked generate yet for this station
+        bulb_svg = svg_icon("bulb", size=20, cls="ui-icon ui-icon-accent")
         st.markdown(
             f'<div class="ai-advisory-cta-card">'
-            f'<div class="ai-cta-icon">💡</div>'
+            f'<div class="ai-cta-icon">{bulb_svg}</div>'
             f'<div class="ai-cta-body">'
             f'<div class="ai-cta-title">Synthesize Station-Specific Advisory for {selected_st}</div>'
             f'<div class="ai-cta-desc">'
@@ -154,18 +157,20 @@ def render_ai_station_advisory_section(
 
         # Status Banner
         if is_fallback:
+            alert_svg = svg_icon("alert", size=15, cls="ui-icon-inline")
             st.markdown(
                 f'<div class="ai-banner-fallback">'
-                f'<div class="ai-banner-header">⚠️ Project-Defined Heuristic Baseline Active</div>'
+                f'<div class="ai-banner-header">{alert_svg}Project-Defined Heuristic Baseline Active</div>'
                 f'<div class="ai-banner-desc">AI generation was unavailable ({fallback_reason or "Unconfigured API key"}). '
                 f'Displaying project-defined rule-based baseline advisory (not official government guidance).</div>'
                 f'</div>',
                 unsafe_allow_html=True
             )
         else:
+            sp_svg = svg_icon("sparkles", size=15, cls="ui-icon-inline")
             st.markdown(
                 f'<div class="ai-banner-success">'
-                f'<div class="ai-banner-header">✨ AI-Generated Preliminary Advisory ({advisory.get("model_id", model_id)})</div>'
+                f'<div class="ai-banner-header">{sp_svg}AI-Generated Preliminary Advisory ({advisory.get("model_id", model_id)})</div>'
                 f'<div class="ai-banner-desc">Synthesized from verified station telemetry, antecedent rainfall context, and ML forecasts.</div>'
                 f'</div>',
                 unsafe_allow_html=True
@@ -173,11 +178,11 @@ def render_ai_station_advisory_section(
 
         # Preliminary Planning Notice
         st.markdown(
-            '<div class="ai-preliminary-notice">'
-            '⚠️ <b>Preliminary Planning Notice:</b> This advisory is generated as preliminary decision-support exploration. '
-            'It does not constitute official Central Ground Water Board (CGWB) or Ground Water Surveys and Development Agency (GSDA) '
-            'statutory guidance, groundwater exploitation categorization, or certified civil engineering design.'
-            '</div>',
+            f'<div class="ai-preliminary-notice">'
+            f'{svg_icon("alert", size=14, cls="ui-icon-inline")}<b>Preliminary Planning Notice:</b> This advisory is generated as preliminary decision-support exploration. '
+            f'It does not constitute official Central Ground Water Board (CGWB) or Ground Water Surveys and Development Agency (GSDA) '
+            f'statutory guidance, groundwater exploitation categorization, or certified civil engineering design.'
+            f'</div>',
             unsafe_allow_html=True
         )
 
@@ -190,7 +195,7 @@ def render_ai_station_advisory_section(
         tier_cat = get_depth_tier_category(obs_depth)
         badge_class = "badge-deep" if tier_cat == "Deep" else ("badge-moderate" if tier_cat == "Moderate" else "badge-shallow")
 
-        summary_heading = "📋 Project-Defined Heuristic Baseline Summary" if is_fallback else "✨ AI-Synthesized Advisory Summary"
+        summary_heading = "Project-Defined Heuristic Baseline Summary" if is_fallback else "AI-Synthesized Advisory Summary"
         summary_border_style = 'style="border-left-color: var(--alert-warning-border);"' if is_fallback else 'style="border-left-color: var(--teal-accent);"'
 
         st.markdown(
@@ -275,7 +280,7 @@ def render_ai_station_advisory_section(
             st.info("No specific actions listed for this station.")
 
         # Supporting Evidence Expander
-        with st.expander("📊 Supporting Evidence & Telemetry Indicators", expanded=False):
+        with st.expander("Supporting Evidence & Telemetry Indicators", expanded=False):
             st.markdown(f"- **Measured Groundwater Depth**: `{obs_depth:.2f} m MBGL` observed on `{obs_date}` (*Historical in-situ manual sounding; not real-time automated telemetry*).")
             st.markdown(f"- **Project Physical Depth Tier**: `{tier_label}` (*Project-defined physical reference band: Shallow &lt; 4m, Moderate 4–8m, Deep &gt; 8m; not official CGWB classification*).")
             st.markdown(f"- **Historical Observation Context**: {supp_ev.get('historical_context', 'Historical records not available.')}")
@@ -288,7 +293,7 @@ def render_ai_station_advisory_section(
                 st.markdown("- **Statistical ML Next-Observation Forecast**: Ineligible (< 10 historical soundings) or forecast models unavailable (*Requires at least 10 soundings to prevent statistical overfitting*).")
 
         # Limitations & Uncertainty Expander
-        with st.expander("⚖️ Scientific Limitations & Uncertainty", expanded=False):
+        with st.expander("Scientific Limitations & Uncertainty", expanded=False):
             lims = advisory.get("limitations_and_uncertainty", [])
             for idx, lim in enumerate(lims, start=1):
                 st.markdown(f"{idx}. {lim}")
@@ -296,9 +301,10 @@ def render_ai_station_advisory_section(
         # Mandatory Field Verification Statement
         vf_statement = advisory.get("field_verification_statement", "")
         if vf_statement:
+            shield_svg = svg_icon("shield", size=20, cls="ui-icon ui-icon-accent")
             st.markdown(
                 f'<div class="ai-field-verification-box">'
-                f'<div class="vf-icon">🛡️</div>'
+                f'<div class="vf-icon">{shield_svg}</div>'
                 f'<div class="vf-text">'
                 f'<div class="vf-title">Mandatory Field Verification Requirement</div>'
                 f'<div class="vf-body">{vf_statement}</div>'
@@ -329,7 +335,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             This module provides preliminary, data-driven planning insights and conservation options for Purandar Taluka based on available historical groundwater telemetry. 
             Recommendations combine deterministic hydrogeological rules with optional explainable AI synthesis to guide watershed conservation and agricultural water budgeting.
             <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); font-size: 0.83rem; color: var(--callout-text-secondary, var(--text-secondary));">
-                ⚠️ <b>Preliminary Advisory Notice:</b> Recommendations presented here are indicative planning heuristics synthesized for decision support. 
+                <b>Preliminary Advisory Notice:</b> Recommendations presented here are indicative planning heuristics synthesized for decision support. 
                 They do <b>NOT</b> constitute official Central Ground Water Board (CGWB) or Ground Water Surveys and Development Agency (GSDA) statutory directives, 
                 administrative exploitation categorizations, or certified civil engineering designs. 
                 Site-specific geological, hydrogeological, and infiltration assessments are strictly required prior to implementing any structural recharge interventions.
@@ -340,9 +346,9 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
 
     # 2. Main Screen Layout Organized by Progressive Disclosure Tabs
     tab_advisory, tab_taluka, tab_limits = st.tabs([
-        "🎯 Station Advisory Workbench",
-        "🗺️ Taluka-Wide Planning & Prioritization",
-        "⚖️ Scientific Assumptions & Limitations"
+        "Station Advisory Workbench",
+        "Taluka-Wide Planning & Prioritization",
+        "Scientific Assumptions & Limitations"
     ])
 
     latest_st = get_latest_per_station(df)
@@ -417,12 +423,12 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             )
 
         if unknown_count > 0:
-            st.warning(f"⚠️ **Incomplete Telemetry Alert**: {unknown_count} monitoring station(s) have unrecorded or missing depth measurements.")
+            st.warning(f"**Incomplete Telemetry Alert**: {unknown_count} monitoring station(s) have unrecorded or missing depth measurements.")
 
         # Physical Depth Categories & Depth Interpretation Note
         st.markdown(
-            '<div class="station-assessment-note" style="margin-top: 14px;">'
-            'ℹ️ <b>Physical Depth Categories & Historical Baseline Note:</b> Depth reference categories '
+            f'<div class="station-assessment-note" style="margin-top: 14px;">'
+            f'{svg_icon("info", size=14, cls="ui-icon-inline")}<b>Physical Depth Categories & Historical Baseline Note:</b> Depth reference categories '
             '(Shallow: &lt; 4.0 m, Moderate: 4.0–8.0 m, Deep: &gt; 8.0 m MBGL) are project-defined physical reference categories based on each station\'s latest available historical observation, '
             '<b>not current live groundwater conditions</b>. They do not constitute official Central Ground Water Board (CGWB) vulnerability, '
             'critical status, or groundwater safety classifications. '
@@ -520,7 +526,8 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
                 is_extrapolated = bool(st_row.get('is_rainfall_extrapolated', 0))
 
                 is_older = (obs_year is not None and obs_year < 2023)
-                recency_badge_html = f'<span class="station-historical-badge" style="background-color: rgba(245, 158, 11, 0.15); border: 1px solid var(--badge-moderate-border); color: var(--badge-moderate-text); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600;">🗓️ Historical Survey: {obs_year}</span>' if is_older else ""
+                cal_svg = svg_icon("calendar", size=12, cls="ui-icon-inline")
+                recency_badge_html = f'<span class="station-historical-badge" style="background-color: rgba(245, 158, 11, 0.15); border: 1px solid var(--badge-moderate-border); color: var(--badge-moderate-text); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600;">{cal_svg}Historical Survey: {obs_year}</span>' if is_older else ""
 
                 if pd.notna(depth) and isinstance(depth, (int, float)):
                     depth_val_str = f"{depth:.2f}"
@@ -529,8 +536,9 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
                     depth_val_str = "Unrecorded"
                     depth_unit_str = ""
 
-                extrap_badge_html = f'<span class="station-extrap-badge">⚠️ Spatially Extrapolated Rain</span>' if is_extrapolated else ""
-                extrap_warning_html = f'<div class="station-extrap-warning">⚠️ <i>Station lies outside the 4-point IMD precipitation grid; rainfall lookbacks are spatially extrapolated from the nearest grid coordinates.</i></div>' if is_extrapolated else ""
+                warn_svg = svg_icon("alert", size=12, cls="ui-icon-inline")
+                extrap_badge_html = f'<span class="station-extrap-badge">{warn_svg}Spatially Extrapolated Rain</span>' if is_extrapolated else ""
+                extrap_warning_html = f'<div class="station-extrap-warning">{warn_svg}<i>Station lies outside the 4-point IMD precipitation grid; rainfall lookbacks are spatially extrapolated from the nearest grid coordinates.</i></div>' if is_extrapolated else ""
 
                 card_html = (
                     f'<div class="decision-station-card tier-{category.lower()}">'
@@ -558,10 +566,11 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
                 st.markdown(card_html, unsafe_allow_html=True)
 
                 # Conservation Recommendations Expander
-                with st.expander(f"📋 View Project-Defined Heuristic Plan — {st_name} ({priority})", expanded=is_single):
+                with st.expander(f"View Project-Defined Heuristic Plan — {st_name} ({priority})", expanded=is_single):
+                    dot_cls = f"tier-dot tier-dot-{category.lower()}"
                     banner_html = (
                         f'<div class="decision-priority-banner priority-{category.lower()}">'
-                        f'<span class="priority-banner-icon">{icon}</span>'
+                        f'<span class="priority-banner-icon"><span class="{dot_cls}" aria-hidden="true"></span></span>'
                         f'<div class="priority-banner-text">'
                         f'<div class="priority-banner-title">{priority}</div>'
                         f'<div class="priority-banner-sub">Assessment based on latest available historical observation ({obs_date}), not current groundwater conditions.</div>'
@@ -583,7 +592,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
                     actions_html = f'<div class="decision-actions-list">{actions_rows}</div>'
                     st.markdown(actions_html, unsafe_allow_html=True)
                     st.caption(
-                        f"ℹ️ *Project-Defined Heuristic Note for {st_name}: Assessment is based on latest historical sounding ({obs_date}) "
+                        f"*Project-Defined Heuristic Note for {st_name}: Assessment is based on latest historical sounding ({obs_date}) "
                         f"and project-defined physical depth tiers (< 4.0 m, 4.0–8.0 m, > 8.0 m MBGL). It does not represent current real-time "
                         f"groundwater conditions, nor does it represent official CGWB/GSDA guidance or statutory government directives.*"
                     )
@@ -593,11 +602,11 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
         render_decision_support_advisory_notice()
 
         st.subheader("Core Scientific Assumptions & Methodological Boundaries")
-        st.markdown("""
+        st.markdown(f"""
         <div class="ds-limitations-grid">
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>🗓️</span>
+                    {svg_icon("calendar", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Historical Soundings vs. Live Measurements</span>
                 </div>
                 <div class="ds-limitation-body">
@@ -606,7 +615,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             </div>
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>⏱️</span>
+                    {svg_icon("clock", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Differing Station Observation Dates</span>
                 </div>
                 <div class="ds-limitation-body">
@@ -615,7 +624,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             </div>
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>🚜</span>
+                    {svg_icon("activity", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Unmetered Agricultural Groundwater Pumping</span>
                 </div>
                 <div class="ds-limitation-body">
@@ -624,7 +633,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             </div>
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>🪨</span>
+                    {svg_icon("layers", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Hard-Rock Geological Heterogeneity</span>
                 </div>
                 <div class="ds-limitation-body">
@@ -633,7 +642,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             </div>
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>📋</span>
+                    {svg_icon("clipboard", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Preliminary Planning Heuristics</span>
                 </div>
                 <div class="ds-limitation-body">
@@ -642,7 +651,7 @@ def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None)
             </div>
             <div class="ds-limitation-card">
                 <div class="ds-limitation-header">
-                    <span>🌧️</span>
+                    {svg_icon("cloud_rain", size=16, cls="ui-icon ui-icon-accent")}
                     <span>Rainfall Grid Spatial Extrapolation</span>
                 </div>
                 <div class="ds-limitation-body">

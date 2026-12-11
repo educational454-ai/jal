@@ -1,0 +1,3 @@
+Track,Model,Validation_Samples,Residual_Mean,Residual_Std,Upper_Margin,Validation_Upper_Coverage_Pct
+A,A_gradient_boosting,85,0.7869147011094889,2.673242076126342,3.8233044471722972,89.41176470588236
+B,DL1_groundwater_Wavelet_Attention_LSTM_ensemble,59,0.2002061254237288,2.620321548517091,3.2807084,89.83050847457628

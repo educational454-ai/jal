@@ -75,44 +75,45 @@ def test_chronological_split_zero_target_leakage():
     )
 
 def test_no_future_features_in_model():
-    """Verify that future horizon 'days_to_next_obs' is NOT included in predictor features."""
+    """Verify that future horizon/target fields are NOT included in predictor features."""
     assert os.path.exists(REPORT_PATH)
     with open(REPORT_PATH) as f:
         meta = json.load(f)
     
     fc_features = meta['feature_cols_fc']
     assert 'days_to_next_obs' not in fc_features, "LEAKAGE: 'days_to_next_obs' found in feature_cols_fc!"
+    assert 'actual_forecast_horizon_days' not in fc_features, "LEAKAGE: 'actual_forecast_horizon_days' found in feature_cols_fc!"
     assert 'gw_level_next' not in fc_features, "TARGET LEAKAGE: 'gw_level_next' in predictor features!"
+    assert 'target_gwl_next_quarter' not in fc_features, "TARGET LEAKAGE: 'target_gwl_next_quarter' in predictor features!"
 
 def test_evaluation_metrics_and_coverage_honesty():
-    """Verify recalculation of held-out test set metrics and honest empirical interval coverage."""
+    """Verify recalculation of v2 held-out test set metrics and honest empirical interval coverage."""
+    import warnings
+    from sklearn.exceptions import InconsistentVersionWarning
+
     with open(REPORT_PATH) as f:
         meta = json.load(f)
     
-    df_proc = pd.read_csv(PROCESSED_PATH)
-    df_fc = df_proc.dropna(subset=['gw_level_next', 'gw_level_lag1']).copy()
+    df_test = pd.read_csv("data/v2/purandar_experimental_test.csv")
+    X_test = df_test[meta['feature_cols_fc']]
+    y_test = df_test['target_gwl_next_quarter']
     
-    df_fc['date_dt'] = pd.to_datetime(df_fc['date'])
-    split_date = pd.to_datetime('2018-01-01')
-    test_mask = df_fc['date_dt'] >= split_date
-    
-    X_test = df_fc.loc[test_mask, meta['feature_cols_fc']]
-    y_test = df_fc.loc[test_mask, 'gw_level_next']
-    
-    rf_model = joblib.load("models/rf_forecast_model.joblib")
-    q10_model = joblib.load("models/forecast_q10.joblib")
-    q90_model = joblib.load("models/forecast_q90.joblib")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", InconsistentVersionWarning)
+        gb_model = joblib.load("models/v2/A_gradient_boosting.joblib")
+    q10_model = joblib.load("models/v2/A_q10.joblib")
+    q90_model = joblib.load("models/v2/A_q90.joblib")
     
     # Recalculate test metrics
-    preds_rf = rf_model.predict(X_test)
-    recalc_mae = mean_absolute_error(y_test, preds_rf)
-    recalc_rmse = np.sqrt(mean_squared_error(y_test, preds_rf))
-    recalc_r2 = r2_score(y_test, preds_rf)
+    preds_gb = gb_model.predict(X_test)
+    recalc_mae = mean_absolute_error(y_test, preds_gb)
+    recalc_rmse = np.sqrt(mean_squared_error(y_test, preds_gb))
+    recalc_r2 = r2_score(y_test, preds_gb)
     
-    rep_rf = meta['results_fc']['Random Forest Regressor']
-    assert abs(rep_rf['MAE'] - recalc_mae) < 0.005, f"MAE mismatch: {rep_rf['MAE']} vs {recalc_mae}"
-    assert abs(rep_rf['RMSE'] - recalc_rmse) < 0.005, f"RMSE mismatch: {rep_rf['RMSE']} vs {recalc_rmse}"
-    assert abs(rep_rf['R2'] - recalc_r2) < 0.005, f"R2 mismatch: {rep_rf['R2']} vs {recalc_r2}"
+    rep_gb = meta['results_fc']['Gradient Boosting Regressor']
+    assert abs(rep_gb['MAE'] - recalc_mae) < 0.005, f"MAE mismatch: {rep_gb['MAE']} vs {recalc_mae}"
+    assert abs(rep_gb['RMSE'] - recalc_rmse) < 0.005, f"RMSE mismatch: {rep_gb['RMSE']} vs {recalc_rmse}"
+    assert abs(rep_gb['R2'] - recalc_r2) < 0.005, f"R2 mismatch: {rep_gb['R2']} vs {recalc_r2}"
     
     # Recalculate empirical interval coverage
     preds_q10 = q10_model.predict(X_test)
@@ -143,31 +144,33 @@ def test_phase4_metadata_and_dashboard_labeling():
     with open(REPORT_PATH, "r", encoding="utf-8") as f:
         meta = json.load(f)
     
-    # 1. Held-out test results accuracy in metadata
-    rf = meta['results_fc']['Random Forest Regressor']
-    assert rf['MAE'] == 2.092, f"RF MAE mismatch: {rf['MAE']}"
-    assert rf['RMSE'] == 2.899, f"RF RMSE mismatch: {rf['RMSE']}"
-    assert rf['R2'] == 0.247, f"RF R2 mismatch: {rf['R2']}"
+    # 1. Held-out test results accuracy in metadata (v2 Track A)
+    assert meta['active_forecast_model'] == 'Gradient Boosting Regressor'
+    assert meta['active_forecast_model_id'] == 'A_gradient_boosting'
+    gb = meta['results_fc']['Gradient Boosting Regressor']
+    assert gb['MAE'] == 1.708, f"GB MAE mismatch: {gb['MAE']}"
+    assert gb['RMSE'] == 2.281, f"GB RMSE mismatch: {gb['RMSE']}"
+    assert gb['R2'] == 0.465, f"GB R2 mismatch: {gb['R2']}"
     
     pers = meta['results_fc']['Baseline (Persistence: gw_now)']
-    assert pers['MAE'] == 2.744, f"Persistence MAE mismatch: {pers['MAE']}"
+    assert pers['MAE'] == 2.488, f"Persistence MAE mismatch: {pers['MAE']}"
     
     unc = meta['uncertainty_intervals']
-    assert unc['empirical_test_coverage_pct'] == 57.26, f"Empirical coverage mismatch: {unc['empirical_test_coverage_pct']}"
-    assert unc['average_interval_width_meters'] == 4.36, f"Average width mismatch: {unc['average_interval_width_meters']}"
+    assert unc['empirical_test_coverage_pct'] == 59.09, f"Empirical coverage mismatch: {unc['empirical_test_coverage_pct']}"
+    assert unc['average_interval_width_meters'] == 3.69, f"Average width mismatch: {unc['average_interval_width_meters']}"
     
     # 2. Horizon statistics reconciliation
     h_test = meta['horizon_statistics']['test_population']
     assert h_test['median_days'] == 92.0
-    assert h_test['mean_days'] == 109.4
+    assert h_test['mean_days'] == 86.0
     assert h_test['min_days'] == 41.0
-    assert h_test['max_days'] == 233.0
+    assert h_test['max_days'] == 130.0
     
     h_all = meta['horizon_statistics']['overall_population']
-    assert h_all['median_days'] == 102.0
-    assert h_all['mean_days'] == 106.9
+    assert h_all['median_days'] == 91.0
+    assert h_all['mean_days'] == 90.7
     assert h_all['min_days'] == 41.0
-    assert h_all['max_days'] == 2206.0
+    assert h_all['max_days'] == 140.0
     
     # 3. UI labeling check in app.py
     with open("app.py", "r", encoding="utf-8") as f:

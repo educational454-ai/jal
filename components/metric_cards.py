@@ -98,7 +98,7 @@ def render_depth_distribution_summary(shallow_count: int, moderate_count: int, d
             </div>
         </div>
         <div class="depth-dist-note">
-            ℹ️ Depth bands are project-defined reference ranges, not official CGWB groundwater-status classifications.
+            Depth bands are project-defined reference ranges, not official CGWB groundwater-status classifications.
         </div>
     </div>
     """).strip()
@@ -126,7 +126,8 @@ def render_depth_distribution_bar(shallow_count: int, moderate_count: int, deep_
 def render_evaluation_result_cards(rf_mae: float, rf_rmse: float, rf_r2: float,
                                   pers_mae: float, pers_rmse: float,
                                   emp_cov: float, avg_width: float,
-                                  pers_r2: float = -0.233) -> None:
+                                  pers_r2: float = -0.233,
+                                  model_name: str = "Gradient Boosting Model") -> None:
     """Render the 3-column held-out evaluation summary cards."""
     err_reduction = ((pers_mae - rf_mae) / pers_mae) * 100.0 if pers_mae else 0.0
     m1, m2, m3 = st.columns(3)
@@ -135,7 +136,7 @@ def render_evaluation_result_cards(rf_mae: float, rf_rmse: float, rf_r2: float,
             f"""
             <div class='metric-card'>
                 <div class='metric-card-content'>
-                    <div class='metric-card-title'>Random Forest Model</div>
+                    <div class='metric-card-title'>{model_name}</div>
                     <div class='metric-card-body'>
                         • MAE: <b>{rf_mae:.3f} m</b><br>
                         • RMSE: <b>{rf_rmse:.3f} m</b><br>

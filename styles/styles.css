@@ -117,12 +117,13 @@ body,
 }
 
 /* Streamlit Container Spacing */
+div[data-testid="stMainBlockContainer"],
 .block-container {
-    padding-top: 3.5rem !important;
-    padding-bottom: 2.5rem !important;
-    padding-left: 2rem !important;
-    padding-right: 2rem !important;
-    max-width: 1400px;
+    padding-block-start: 4.1rem !important;
+    padding-block-end: 2.5rem !important;
+    padding-inline: clamp(1rem, 2.2vw, 2rem) !important;
+    max-width: min(1320px, 100%) !important;
+    margin-inline: auto !important;
 }
 
 /* -------------------------------------------------------------
@@ -484,12 +485,43 @@ div[data-testid="stMetricDelta"] span {
 }
 
 .sidebar-brand-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 1.12rem;
     font-weight: 700;
     color: var(--text-primary);
     letter-spacing: -0.02em;
     line-height: 1.25;
 }
+
+.ui-icon {
+    display: block;
+    flex-shrink: 0;
+}
+
+.ui-icon-inline {
+    display: inline-block;
+    vertical-align: -0.18em;
+    flex-shrink: 0;
+    margin-inline-end: 4px;
+}
+
+.ui-icon-accent {
+    color: var(--teal-accent);
+}
+
+.tier-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+}
+.tier-dot-deep { background-color: var(--badge-deep-text); }
+.tier-dot-moderate { background-color: var(--badge-moderate-text); }
+.tier-dot-shallow { background-color: var(--badge-shallow-text); }
+.tier-dot-unknown { background-color: var(--text-muted); }
 
 .sidebar-brand-tagline {
     font-size: 0.73rem;
@@ -2011,10 +2043,11 @@ div[data-testid="stExpander"] details:focus-visible {
    Overview Screen Redesign: Welcome Hero, Guide & Explainer Cards
    ------------------------------------------------------------- */
 .overview-welcome-card {
+    container: welcome-card / inline-size;
     background-color: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    padding: 24px 28px;
+    padding: 22px 26px;
     box-shadow: var(--card-shadow);
     margin-bottom: 20px;
 }
@@ -2054,7 +2087,7 @@ div[data-testid="stExpander"] details:focus-visible {
 
 .overview-explore-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin-top: 14px;
     padding-top: 16px;
@@ -2062,13 +2095,14 @@ div[data-testid="stExpander"] details:focus-visible {
 }
 
 .overview-explore-item {
+    min-inline-size: 0;
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: 8px;
-    padding: 12px 14px;
+    padding: 13px 15px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
@@ -2097,6 +2131,7 @@ div[data-testid="stExpander"] details:focus-visible {
 }
 
 .overview-mbgl-card {
+    container: mbgl-card / inline-size;
     background-color: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: 12px;
@@ -2146,9 +2181,27 @@ div[data-testid="stExpander"] details:focus-visible {
     font-size: 0.82rem;
 }
 
+@container welcome-card (inline-size < 940px) {
+    .overview-explore-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container welcome-card (inline-size < 520px) {
+    .overview-explore-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@container mbgl-card (inline-size < 720px) {
+    .overview-mbgl-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 @media (max-width: 900px) {
     .overview-explore-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .overview-mbgl-grid {
         grid-template-columns: 1fr;

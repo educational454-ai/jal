@@ -11,6 +11,7 @@ from components.map_view import render_groundwater_map
 from components.metric_cards import render_kpi_card
 from components.callouts import render_spatial_model_status_expander
 from styles.theme import get_current_theme
+from components.icons import svg_icon
 
 
 def render_groundwater_map_screen(df: pd.DataFrame) -> None:
@@ -140,7 +141,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
     ]
     if len(invalid_coords) > 0:
         st.warning(
-            f"⚠️ **Spatial Data Quality Notice:** {len(invalid_coords)} station(s) "
+            f"**Spatial Data Quality Notice:** {len(invalid_coords)} station(s) "
             f"({', '.join(invalid_coords['station'].tolist())}) have unrecorded or invalid coordinates "
             f"and are excluded from map rendering to preserve spatial integrity. Their telemetry is listed in the table below."
         )
@@ -155,7 +156,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
 
     # Boundary notice
     st.caption(
-        "ℹ️ *Geographical Boundary Note: Official Purandar Taluka administrative boundary GeoJSON is not available in the repository. "
+        "*Geographical Boundary Note: Official Purandar Taluka administrative boundary GeoJSON is not available in the repository. "
         "The map displays verified in-situ monitoring stations at their recorded coordinates without unvalidated boundary approximations.*"
     )
 
@@ -177,7 +178,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
         prev_date_str = prev_date.strftime('%d-%b-%Y') if pd.notnull(prev_date) else "—"
         
         is_zendewadi = (selected_station_option == 'Zendewadi')
-        flag = " ⚠️" if is_zendewadi else ""
+        flag = " (6.0-yr gap)" if is_zendewadi else ""
         if pd.isna(change):
             change_display = "— (Single historical record)"
             narrative = f"Station <b>{selected_station_option}</b> has a single recorded historical sounding of {depth_val:.2f} m MBGL on {obs_date_str}. No prior survey is available in the dataset."
@@ -196,8 +197,8 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
         else:
             days_int = int(days)
             if is_zendewadi or days_int >= 2000:
-                elapsed_display = f"{days_int:,} days ⚠️ (6.0-yr gap)"
-                narrative += " ⚠️ <i>Note: Zendewadi's observed change spans a 2,206-day (6.0-year) observation gap (2016–2022) and must not be compared directly to seasonal 57-day intervals.</i>"
+                elapsed_display = f"{days_int:,} days (6.0-yr gap)"
+                narrative += " <i>Note: Zendewadi's observed change spans a 2,206-day (6.0-year) observation gap (2016–2022) and must not be compared directly to seasonal 57-day intervals.</i>"
             elif days_int > 365:
                 yrs = days_int / 365.25
                 elapsed_display = f"{days_int} days ({yrs:.1f}-yr gap)"
@@ -205,7 +206,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
                 elapsed_display = f"{days_int} days"
 
         is_extrap = bool(st_row.get('is_rainfall_extrapolated', 0))
-        rain_status = "⚠️ Extrapolated (Outside 4-Point Grid)" if is_extrap else "✓ Within 4-Point IMD Grid"
+        rain_status = "Extrapolated (Outside 4-Point Grid)" if is_extrap else "Within 4-Point IMD Grid"
 
         st.markdown(f"""
         <div class="map-station-detail-card">
@@ -273,10 +274,11 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
         """, unsafe_allow_html=True)
 
     # 6. Scientific Explanation & Spatial Scope Card
-    st.markdown("""
+    bulb_svg = svg_icon("bulb", size=18, cls="ui-icon ui-icon-accent")
+    st.markdown(f"""
     <div class="map-spatial-explainer-card">
         <div class="map-spatial-explainer-title">
-            <span>💡</span>
+            {bulb_svg}
             <span>Scientific Hydrogeology & Spatial Scope</span>
         </div>
         <div class="map-spatial-explainer-grid">
@@ -321,7 +323,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
                 <li><b>4 stations</b> reflect older survey years in this research dataset (Zendewadi: May 2022, Saswad: Aug 2006, Waghapur: Aug 1997, Walha: Jan 1997).</li>
             </ul>
             <span style="color: var(--callout-text-secondary); font-size: 0.83rem;">
-            ⚠️ <b>Non-Synoptic Warning:</b> Because soundings span 26 years (1997–2023) and multiple seasons, this table does <b>not</b> represent a single current regional water table. The arithmetic mean of these soundings (6.88 m MBGL) must not be interpreted as a current regional reading.
+            <b>Non-Synoptic Warning:</b> Because soundings span 26 years (1997–2023) and multiple seasons, this table does <b>not</b> represent a single current regional water table. The arithmetic mean of these soundings (6.88 m MBGL) must not be interpreted as a current regional reading.
             </span>
         </div>
         """,
@@ -340,7 +342,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
         st_name = row.get('station', '')
         if pd.isna(diff):
             return "— (Single record)"
-        flag = " ⚠️" if st_name == 'Zendewadi' else ""
+        flag = " (6.0-yr gap)" if st_name == 'Zendewadi' else ""
         if diff > 0:
             return f"+{diff:.2f} m (Deeper){flag}"
         elif diff < 0:
@@ -361,7 +363,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
             return "—"
         days_int = int(days)
         if st_name == 'Zendewadi' or days_int >= 2000:
-            return f"{days_int:,} days ⚠️ (6.0-yr gap)"
+            return f"{days_int:,} days (6.0-yr gap)"
         elif days_int > 365:
             yrs = days_int / 365.25
             return f"{days_int} days ({yrs:.1f}-yr gap)"
@@ -375,7 +377,7 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
     )
 
     display_df['Rainfall Status'] = filtered_stations['is_rainfall_extrapolated'].apply(
-        lambda x: "⚠️ Extrapolated (Outside 4-Point Grid)" if x else "✓ Within Grid Coverage"
+        lambda x: "Extrapolated (Outside 4-Point Grid)" if x else "Within Grid Coverage"
     )
 
     col_config = {
@@ -397,10 +399,10 @@ def render_groundwater_map_screen(df: pd.DataFrame) -> None:
         column_config=col_config
     )
 
-    st.caption("ℹ️ *Historical in-situ manual CGWB observations (1996–2023), not live monitoring. Negative depth values (if any) reflect artesian/overflow conditions. Reference categories (Shallow: < 4 m, Moderate: 4–8 m, Deep: > 8 m MBGL) are project-defined physical reference bands, not official CGWB administrative categories. Stations outside the four-point rainfall grid's spatial coverage require extrapolated rainfall estimates; grid coverage does not imply uniform or dense rain-gauge coverage.*")
+    st.caption("*Historical in-situ manual CGWB observations (1996–2023), not live monitoring. Negative depth values (if any) reflect artesian/overflow conditions. Reference categories (Shallow: < 4 m, Moderate: 4–8 m, Deep: > 8 m MBGL) are project-defined physical reference bands, not official CGWB administrative categories. Stations outside the four-point rainfall grid's spatial coverage require extrapolated rainfall estimates; grid coverage does not imply uniform or dense rain-gauge coverage.*")
 
     # 8. Network Monitoring Snapshot & Research Findings (Collapsible Expander)
-    with st.expander("ℹ️ Network Monitoring Snapshot & Spatial Model Findings", expanded=False):
+    with st.expander("Network Monitoring Snapshot & Spatial Model Findings", expanded=False):
         k1, k2, k3, k4 = st.columns(4)
         with k1:
             render_kpi_card(

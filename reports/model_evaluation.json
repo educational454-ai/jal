@@ -1,69 +1,63 @@
 {
-  "split_year": 2018,
-  "split_date": "2018-01-01",
-  "task_description": "Next recorded monitoring observation forecasting (irregular event horizon)",
+  "dataset_version": "v2",
+  "dataset_path": "data/v2/purandar_master_dataset_v2_full.csv",
+  "split_year": 2019,
+  "split_date": "2019-01-01",
+  "active_forecast_model": "Gradient Boosting Regressor",
+  "active_forecast_model_id": "A_gradient_boosting",
+  "active_forecast_model_file": "models/v2/A_gradient_boosting.joblib",
+  "feature_configuration": "H09_soil_climate_compact",
+  "task_description": "Next calendar-quarter groundwater depth forecasting (Track A H09_soil_climate_compact: CGWB + SoilGrids + ERA5-Land)",
   "evaluation_period": {
     "train_obs_range": [
-      "1996-05-15",
-      "2017-08-25"
+      "1996-01-05",
+      "2014-08-25"
     ],
-    "train_target_range": [
-      "1996-08-25",
-      "2017-11-05"
+    "val_obs_range": [
+      "2015-01-05",
+      "2018-05-30"
     ],
     "test_obs_range": [
-      "2018-01-10",
+      "2019-01-10",
       "2023-03-14"
     ],
-    "train_sample_count": 526,
-    "test_sample_count": 124
+    "train_sample_count": 417,
+    "val_sample_count": 85,
+    "test_sample_count": 88
   },
   "horizon_statistics": {
     "test_population": {
-      "description": "Held-out test set observations (2018\u20132023, n=124)",
-      "mean_days": 109.4,
+      "description": "Held-out Track A test observations (2019\u20132023, n=88)",
+      "mean_days": 86.0,
       "median_days": 92.0,
       "min_days": 41.0,
-      "max_days": 233.0
+      "max_days": 130.0
     },
     "overall_population": {
-      "description": "All eligible consecutive monitoring pairs (1996\u20132023, n=658)",
-      "mean_days": 106.9,
-      "median_days": 102.0,
+      "description": "All eligible consecutive-quarter forecast pairs (1996\u20132023, n=596)",
+      "mean_days": 90.7,
+      "median_days": 91.0,
       "min_days": 41.0,
-      "max_days": 2206.0
+      "max_days": 140.0
     }
   },
-  "feature_cols_map": [
-    "latitude",
-    "longitude",
-    "month",
-    "quarter",
-    "season_code",
-    "rain_30d",
-    "rain_60d",
-    "rain_90d",
-    "rain_180d",
-    "rain_365d",
-    "rain_dry_days_30d",
-    "rain_max_1d_30d"
-  ],
   "feature_cols_fc": [
-    "latitude",
-    "longitude",
-    "month",
-    "quarter",
-    "season_code",
-    "gw_level_mbgl",
-    "gw_level_lag1",
-    "days_since_prev_obs",
-    "rain_30d",
-    "rain_60d",
-    "rain_90d",
-    "rain_180d",
-    "rain_365d",
-    "rain_dry_days_30d",
-    "rain_max_1d_30d"
+    "gwl_current",
+    "month_sin",
+    "month_cos",
+    "quarter_sin",
+    "quarter_cos",
+    "bdod_0_30cm_g_cm3",
+    "clay_0_30cm_pct",
+    "sand_0_30cm_pct",
+    "bdod_30_100cm_g_cm3",
+    "clay_30_100cm_pct",
+    "sand_30_100cm_pct",
+    "cfvo_30_100cm_vol_pct",
+    "temperature_c_mean_90d",
+    "temperature_c_mean_365d",
+    "potential_evaporation_mm_sum_90d",
+    "potential_evaporation_mm_sum_365d"
   ],
   "results_map": {
     "Baseline (Seasonal-Station Mean)": {
@@ -77,38 +71,56 @@
       "R2": 0.243
     },
     "Random Forest": {
-      "MAE": 1.625,
-      "RMSE": 2.234,
-      "R2": 0.593
+      "MAE": 1.626,
+      "RMSE": 2.236,
+      "R2": 0.592
     },
     "Gradient Boosting": {
-      "MAE": 1.737,
-      "RMSE": 2.362,
-      "R2": 0.545
+      "MAE": 1.735,
+      "RMSE": 2.333,
+      "R2": 0.556
     }
   },
   "results_fc": {
     "Baseline (Persistence: gw_now)": {
-      "MAE": 2.744,
-      "RMSE": 3.709,
-      "R2": -0.233
+      "MAE": 2.488,
+      "RMSE": 3.348,
+      "R2": -0.153
+    },
+    "Baseline (Historical Mean)": {
+      "MAE": 2.501,
+      "RMSE": 3.138,
+      "R2": -0.013
+    },
+    "Ridge Integrated (40 predictors)": {
+      "MAE": 1.892,
+      "RMSE": 2.586,
+      "R2": 0.312
+    },
+    "Gradient Boosting Regressor": {
+      "MAE": 1.708,
+      "RMSE": 2.281,
+      "R2": 0.465
+    },
+    "XGBoost Regressor": {
+      "MAE": 1.71,
+      "RMSE": 2.273,
+      "R2": 0.469
     },
     "Random Forest Regressor": {
-      "MAE": 2.092,
-      "RMSE": 2.899,
-      "R2": 0.247
-    },
-    "HistGradientBoosting": {
-      "MAE": 2.094,
-      "RMSE": 2.914,
-      "R2": 0.239
+      "MAE": 1.658,
+      "RMSE": 2.216,
+      "R2": 0.495
     }
   },
   "uncertainty_intervals": {
     "nominal_coverage_pct": 80.0,
-    "empirical_test_coverage_pct": 57.26,
-    "average_interval_width_meters": 4.36,
-    "calibration_status": "uncalibrated_undercoverage"
+    "empirical_test_coverage_pct": 59.09,
+    "average_interval_width_meters": 3.69,
+    "calibration_status": "uncalibrated_undercoverage",
+    "calibrated_upper_margin_m": 3.82,
+    "calibrated_upper_val_coverage_pct": 89.41,
+    "calibrated_upper_test_coverage_pct": 93.18
   },
-  "uncertainty_80pct_coverage": 57.26
+  "uncertainty_80pct_coverage": 59.09
 }

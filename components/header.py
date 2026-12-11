@@ -24,7 +24,7 @@ def render_research_header(theme: str = "light") -> None:
     """, unsafe_allow_html=True)
 
     # Preserved Telemetry Network & Hydrogeological Specifications in clean collapsible format
-    with st.expander("ℹ️ Telemetry Network & Hydrogeological Specifications", expanded=False):
+    with st.expander("Telemetry Network & Hydrogeological Specifications", expanded=False):
         st.markdown("""
         <div class="telemetry-grid">
             <div class="telemetry-card">
@@ -44,16 +44,16 @@ def render_research_header(theme: str = "light") -> None:
                 <div class="telemetry-card-value">11 In-situ Observation Wells</div>
             </div>
             <div class="telemetry-card">
-                <div class="telemetry-card-label">Rainfall Grid</div>
-                <div class="telemetry-card-value">4 IMD Points (0.25° resolution)</div>
+                <div class="telemetry-card-label">Environmental Covariates</div>
+                <div class="telemetry-card-value">IMD 0.25° Rain + SoilGrids + ERA5-Land</div>
             </div>
             <div class="telemetry-card">
-                <div class="telemetry-card-label">Peripheral Stations</div>
-                <div class="telemetry-card-value">4 Spatially Extrapolated</div>
+                <div class="telemetry-card-label">Active Forecast Model</div>
+                <div class="telemetry-card-value">Track A Gradient Boosting (H09_soil_climate_compact)</div>
             </div>
             <div class="telemetry-card telemetry-card-wide">
                 <div class="telemetry-card-label">Validation Split</div>
-                <div class="telemetry-card-value">Zero-Target-Leakage Chronological Split (Train: 1996–2017, Test: 2018–2023, n=124)</div>
+                <div class="telemetry-card-value">Zero-Target-Leakage Chronological Split (Train: 1996–2014 [n=417], Val: 2015–2018 [n=85], Test: 2019–2023 [n=88])</div>
             </div>
         </div>
         """, unsafe_allow_html=True)

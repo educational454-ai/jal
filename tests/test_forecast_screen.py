@@ -20,6 +20,17 @@ def dataset_and_models():
     return df, models
 
 
+def test_active_forecast_model_is_gradient_boosting(dataset_and_models):
+    """Verify that the active loaded forecasting model is Track A A_gradient_boosting."""
+    from sklearn.ensemble import GradientBoostingRegressor
+    _, models = dataset_and_models
+    assert models.get('forecast_model_name') == 'Gradient Boosting Regressor'
+    assert models.get('forecast_model_id') == 'A_gradient_boosting'
+    assert isinstance(models['forecast'], GradientBoostingRegressor)
+    assert models['forecast'].loss == 'squared_error'
+    assert models['forecast'].n_features_in_ == 16
+
+
 def test_valid_forecast_stations_selection(dataset_and_models):
     """Verify that only stations with >= 10 observations are eligible for forecasting."""
     df, _ = dataset_and_models
@@ -119,29 +130,32 @@ def test_exact_evaluation_metrics_consistency():
     unc = get_uncertainty_metrics(meta)
     h = get_horizon_stats(meta)
     
-    # Random Forest Regressor
-    assert m['rf_mae'] == 2.092
-    assert m['rf_rmse'] == 2.899
-    assert m['rf_r2'] == 0.247
+    # Track A Gradient Boosting Regressor (active v2 model)
+    assert m['model_name'] == 'Gradient Boosting Regressor'
+    assert m['mae'] == 1.708
+    assert m['rmse'] == 2.281
+    assert m['r2'] == 0.465
     
     # Baseline Persistence
-    assert m['pers_mae'] == 2.744
-    assert m['pers_rmse'] == 3.709
-    assert m['pers_r2'] == -0.233
+    assert m['pers_mae'] == 2.488
+    assert m['pers_rmse'] == 3.348
+    assert m['pers_r2'] == -0.153
     
-    # Error Reduction
-    rf_err_reduction = ((m['pers_mae'] - m['rf_mae']) / m['pers_mae']) * 100.0
-    assert abs(rf_err_reduction - 23.76) < 0.1
+    # Error Reduction (~31.4% MAE reduction)
+    gb_err_reduction = ((m['pers_mae'] - m['mae']) / m['pers_mae']) * 100.0
+    assert abs(gb_err_reduction - 31.35) < 0.1
     
-    # Uncertainty
-    assert unc['coverage_pct'] == 57.26
-    assert unc['average_width_m'] == 4.36
+    # Uncertainty (q10-q90 + calibrated upper margin)
+    assert unc['coverage_pct'] == 59.09
+    assert unc['average_width_m'] == 3.69
+    assert unc['calibrated_upper_margin_m'] == 3.82
+    assert unc['calibrated_upper_test_coverage_pct'] == 93.18
     
-    # Horizon
+    # Horizon (v2 Track A test n=88, eligible forecast pairs n=596)
     assert h['test']['median_days'] == 92.0
-    assert h['test']['mean_days'] == 109.4
-    assert h['overall']['median_days'] == 102.0
-    assert h['overall']['mean_days'] == 106.9
+    assert h['test']['mean_days'] == 86.0
+    assert h['overall']['median_days'] == 91.0
+    assert h['overall']['mean_days'] == 90.7
 
 
 def test_forecast_screen_code_scientific_disclaimers():
@@ -177,5 +191,5 @@ def test_forecast_screen_clarity_improvements():
     assert "not a station-specific survey schedule" in code.lower()
     
     # 3. Uncertainty model distinction
-    assert "Random Forest produces the point estimate" in code
+    assert "Gradient Boosting Regressor produces the point estimate" in code
     assert "Gradient Boosting Quantile Models produce the q10–q90 interval" in code or "Gradient Boosting Quantile Models (<tt>q10</tt> and <tt>q90</tt>) produce the q10–q90 prediction interval" in code

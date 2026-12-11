@@ -3,6 +3,7 @@ import json
 import pandas as pd
 import streamlit.components.v1 as components
 from services.data_loader import get_status
+from components.icons import svg_icon
 
 
 def render_groundwater_map(
@@ -39,7 +40,7 @@ def render_groundwater_map(
         
         # Change interpretation
         is_zendewadi = (row['station'] == 'Zendewadi')
-        flag = " ⚠️" if is_zendewadi else ""
+        flag = " (6.0-yr gap)" if is_zendewadi else ""
         if pd.isna(change):
             change_str = "— (Single record)"
             interpretation = "Single historical observation recorded in dataset; no prior survey available."
@@ -58,8 +59,8 @@ def render_groundwater_map(
         else:
             days_int = int(days)
             if is_zendewadi or days_int >= 2000:
-                elapsed_str = f"{days_int:,} days ⚠️ (6.0-yr gap)"
-                interpretation += " ⚠️ Spans 2,206-day (6.0-yr) observation gap."
+                elapsed_str = f"{days_int:,} days (6.0-yr gap)"
+                interpretation += " Spans 2,206-day (6.0-yr) observation gap."
             elif days_int > 365:
                 yrs = days_int / 365.25
                 elapsed_str = f"{days_int} days ({yrs:.1f}-yr gap)"
@@ -70,14 +71,16 @@ def render_groundwater_map(
 
         is_extrapolated = bool(row.get('is_rainfall_extrapolated', 0))
         if is_extrapolated:
+            warn_svg = svg_icon("alert", size=14)
             extrap_notice_html = (
-                '<div class="popup-alert alert-warn"><span>⚠️</span>'
+                f'<div class="popup-alert alert-warn"><span>{warn_svg}</span>'
                 '<div><b>Rainfall Lookback:</b> Station is outside the four-point rainfall grid spatial coverage; '
                 'rainfall estimates require spatial inverse-distance weighting extrapolation.</div></div>'
             )
         else:
+            ok_svg = svg_icon("check", size=14)
             extrap_notice_html = (
-                '<div class="popup-alert alert-succ"><span>✓</span>'
+                f'<div class="popup-alert alert-succ"><span>{ok_svg}</span>'
                 '<div><b>Rainfall Lookback:</b> Station is within the four-point rainfall grid spatial coverage; '
                 'rainfall estimates interpolated from adjacent grid points.</div></div>'
             )

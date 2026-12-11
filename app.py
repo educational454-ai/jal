@@ -31,7 +31,7 @@ from screens.decision_support import render_decision_support_screen
 # -------------------------------------------------------------
 st.set_page_config(
     page_title="BhujalDrishti | Environmental Intelligence",
-    page_icon="💧",
+    page_icon="assets/favicon.svg",
     layout="wide",
     initial_sidebar_state="expanded"
 )

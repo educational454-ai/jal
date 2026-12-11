@@ -117,7 +117,7 @@ def render_regional_groundwater_chart(
     st.pyplot(fig, use_container_width=True)
     plt.close(fig)
     st.caption(
-        "ℹ️ *Historical in-situ manual CGWB observations across 104 discrete survey rounds (1996–2023). "
+        "*Historical in-situ manual CGWB observations across 104 discrete survey rounds (1996–2023). "
         "The shaded envelope represents the empirical minimum-to-maximum range across reporting wells on each date; "
         "no daily values are interpolated.*"
     )
@@ -171,7 +171,7 @@ def render_compact_rainfall_chart(df: pd.DataFrame, theme: str = "light") -> Non
     fig.tight_layout()
     st.pyplot(fig, use_container_width=True)
     plt.close(fig)
-    st.caption("ℹ️ *Preceding 365-day cumulative rainfall lookback averaged across reporting stations per calendar year.*")
+    st.caption("*Preceding 365-day cumulative rainfall lookback averaged across reporting stations per calendar year.*")
 
 
 def render_rainfall_groundwater_chart(
@@ -265,7 +265,7 @@ def render_rainfall_groundwater_chart(
     plt.close(fig)
     
     st.caption(
-        f"ℹ️ *Annual historical comparison (1996–2023). Bars depict the station-averaged {label_text.lower()} "
+        f"*Annual historical comparison (1996–2023). Bars depict the station-averaged {label_text.lower()} "
         "accumulated prior to observation dates in each calendar year. Line depicts the regional mean in-situ groundwater depth (inverted axis: top is shallower).* "
     )
 
@@ -524,6 +524,6 @@ def render_seasonal_comparison_chart(yearly_summary: pd.DataFrame, theme: str = 
     st.pyplot(fig, use_container_width=True)
     plt.close(fig)
     st.caption(
-        "ℹ️ *Pre-Monsoon (May) vs Post-Monsoon (November) annual mean water table depths across strictly matched station-year observations (n=137 pairs, 1996–2022). "
+        "*Pre-Monsoon (May) vs Post-Monsoon (November) annual mean water table depths across strictly matched station-year observations (n=137 pairs, 1996–2022). "
         "The shaded band depicts net seasonal water-table elevation gain following monsoon infiltration.*"
     )

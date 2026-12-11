@@ -18,7 +18,7 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
         st_name = row.get('station', '')
         if pd.isna(diff):
             return "— (Insufficient data)"
-        flag = " ⚠️" if st_name == 'Zendewadi' else ""
+        flag = " [6.0-yr gap]" if st_name == 'Zendewadi' else ""
         if diff > 0:
             return f"+{diff:.2f} m (Deeper){flag}"
         elif diff < 0:
@@ -41,7 +41,7 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
             return "—"
         days_int = int(days)
         if st_name == 'Zendewadi' or days_int >= 2000:
-            return f"{days_int:,} days ⚠️ (6.0-yr gap)"
+            return f"{days_int:,} days (6.0-yr gap)"
         elif days_int > 365:
             yrs = days_int / 365.25
             return f"{days_int} days ({yrs:.1f}-yr gap)"
@@ -87,14 +87,14 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
 
     # Observation recency and interval context note
     st.caption(
-        "ℹ️ **Observation Recency & Interval Context:** 7 monitoring stations have telemetry observations recorded in the 2023 cycle (6 through May 2023, 1 through March 2023). "
+        "**Observation Recency & Interval Context:** 7 monitoring stations have telemetry observations recorded in the 2023 cycle (6 through May 2023, 1 through March 2023). "
         "4 stations have older latest observations in this research dataset (Zendewadi: May 2022, Saswad: Aug 2006, Waghapur: Aug 1997, Walha: Jan 1997). "
         "Absence of recent observations reflects the temporal period of record in the dataset, not physical well operational status. "
-        "⚠️ Zendewadi's observed change (+0.67 m) spans a 2,206-day (6.0-year) gap (2016–2022) and must not be compared directly to 57-day seasonal intervals."
+        "Note: Zendewadi's observed change (+0.67 m) spans a 2,206-day (6.0-year) gap (2016–2022) and must not be compared directly to 57-day seasonal intervals."
     )
 
     # Secondary technical information enclosed in a collapsed detail expander
-    with st.expander("ℹ️ Telemetry Technical Details & Extrapolation Status"):
+    with st.expander("Telemetry Technical Details & Extrapolation Status"):
         tech_df = display_df[['Station Name', 'Observation Date', 'Previous Survey Date']].copy()
         tech_df['Season'] = latest_per_station['season_tag'].values
         
@@ -116,7 +116,7 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
         tech_df['Dataset Recency'] = latest_per_station['date'].apply(classify_recency)
         
         tech_df['Rainfall Status'] = latest_per_station['is_rainfall_extrapolated'].apply(
-            lambda x: "⚠️ Extrapolated (outside 0.25° IMD grid)" if x else "✓ Inside IMD Grid"
+            lambda x: "Extrapolated (outside 0.25° IMD grid)" if x else "Inside IMD Grid"
         ).values
         
         if 'latitude' in latest_per_station.columns and 'longitude' in latest_per_station.columns:
@@ -153,10 +153,10 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
             column_config=tech_col_config
         )
         st.caption(
-            "ℹ️ *Extrapolation status indicates monitoring stations located near the taluka periphery where antecedent "
+            "*Extrapolation status indicates monitoring stations located near the taluka periphery where antecedent "
             "precipitation lookbacks are derived via inverse-distance weighting from adjacent IMD 0.25° grid centroids. "
             "This reflects rainfall data grid geometry, not administrative taluka boundary discrepancies. "
             "Station record depth reflects observations contained in this research dataset.*"
         )
         
-    st.caption("ℹ️ *Historical in-situ manual CGWB observations (1996–2023), not live monitoring. Negative depth values (if any) reflect artesian/overflow conditions.*")
+    st.caption("*Historical in-situ manual CGWB observations (1996–2023), not live monitoring. Negative depth values (if any) reflect artesian/overflow conditions.*")
