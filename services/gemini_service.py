@@ -38,12 +38,16 @@ from services.data_loader import (
     get_intervention_plan,
     EXTRAPOLATED_STATIONS,
 )
+from services.station_context import (
+    assemble_station_context,
+    evaluate_station_suitability_rules,
+)
 
 # Centralized model ID configuration.
 # Evaluated default: gemini-3.1-flash-lite (Google's lightweight Flash-Lite architecture).
 # Quotas and availability vary per Google AI Studio account and tier; keep fully configurable.
 DEFAULT_GEMINI_MODEL: str = "gemini-3.1-flash-lite"
-PROMPT_SCHEMA_VERSION: str = "v3.0-canonical-context"
+PROMPT_SCHEMA_VERSION: str = "v4.0-multifactor-context"
 
 MANDATORY_FIELD_VERIFICATION_STATEMENT: str = (
     "All structural interventions require localized on-site hydrogeological, geophysical, "
@@ -52,11 +56,24 @@ MANDATORY_FIELD_VERIFICATION_STATEMENT: str = (
 )
 
 DEFAULT_LIMITATIONS: List[str] = [
-    "Advisory is derived from historical CGWB monitoring soundings and does not reflect live or real-time telemetry.",
-    "Observation intervals are irregular across monitoring years; latest sounding dates differ significantly by station.",
-    "Water table depth soundings alone cannot establish subsurface lithology, aquifer storage, recharge potential, or extraction stress.",
-    "Rainfall figures are sourced from regional IMD grids; stations flagged as extrapolated have higher localized precipitation uncertainty.",
-    "Decision support provides preliminary project-defined planning options and must not replace professional on-site hydrogeological or engineering design."
+    "Advisory is based on historical CGWB well measurements (1996–2023) and does not represent live field conditions.",
+    "Measurement dates vary by station; some wells stopped before 2023.",
+    "Water depth alone cannot prove subsurface lithology, aquifer storage, recharge potential, or extraction stress.",
+    "Soil, slope, evaporation, and land-cover inputs are gridded/satellite estimates rather than local lab or site tests.",
+    "On-site hydrogeological, geophysical, and infiltration tests are required before building recharge structures."
+]
+
+MARATHI_FIELD_VERIFICATION_STATEMENT: str = (
+    "कोणत्याही बांधकामापूर्वी (बंधारा, शेततळे, चर किंवा पुनर्भरण विहीर) जागेवर प्रत्यक्ष भूजल व माती जिरण्याची तपासणी करणे अनिवार्य आहे. "
+    "केवळ विहिरीच्या पाणी पातळीवरून जमिनीखालील पाणीसाठा किंवा बांधकामाची योग्यता ठरवता येत नाही."
+)
+
+MARATHI_LIMITATIONS: List[str] = [
+    "हा सल्ला १९९६–२०२३ मधील ऐतिहासिक सीजीडब्ल्यूबी नोंदींवर आधारित आहे; सध्याची थेट स्थिती दर्शवत नाही.",
+    "प्रत्येक विहिरीच्या शेवटच्या मोजमापाची तारीख वेगळी आहे; काही विहिरींची नोंद २०२३ पूर्वी थांबली आहे.",
+    "केवळ पाणी पातळीवरून जमिनीखालील एकूण साठा किंवा पुनर्भरण क्षमता सिद्ध होत नाही.",
+    "माती, उतार, बाष्पीभवन आणि जमिनीचा वापर ही उपग्रह/ग्रिड आधारित माहिती आहे, शेतातील प्रयोगशाळा चाचणी नाही.",
+    "बांधकामापूर्वी जागेवर प्रत्यक्ष भूवैज्ञानिक व झिरप चाचणी आवश्यक आहे."
 ]
 
 SYSTEM_INSTRUCTION: str = """You are BhujalDrishti's Groundwater Advisory Engine, a decision-support specialist for Purandar Taluka, Maharashtra, India.
@@ -64,14 +81,14 @@ SYSTEM_INSTRUCTION: str = """You are BhujalDrishti's Groundwater Advisory Engine
 Your role: Provide concise, station-specific advisory recommendations, explain their rationale, and contextualize empirical evidence for local groundwater managers.
 
 CRITICAL SCIENTIFIC & OPERATIONAL RULES:
-1. STRICT DATA GROUNDING: You MUST strictly use the observed groundwater depths, observation dates, rainfall figures, and statistical predictions provided in the telemetry context. NEVER hallucinate, adjust, round differently, or invent groundwater levels, dates, or historical numbers.
-2. PRESERVE DETERMINISTIC TIERS & ML PREDICTIONS: Do NOT override, alter, or replace the project's physical depth tier or the Gradient Boosting / Quantile ML predictions. Explain and contextualize them.
-3. NO VOLUMETRIC YIELD PROMISES: NEVER promise specific volumetric water yields, recharge volumes, or guaranteed water table rises (e.g., do NOT state 'will yield 10,000 liters' or 'will raise water table by 2 metres').
-4. NO UNSUPPORTED GEOLOGICAL INFERENCES: Subsurface lithology, rock formations, and aquifer geometries are NOT measured in this monitoring dataset. Do NOT assert station-specific or unverified regional geological claims.
-5. NO UNSUPPORTED CAUSAL CLAIMS: Measured groundwater depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability. Do not present depth alone as proof of localized over-extraction or depletion.
+1. STRICT DATA GROUNDING: You MUST strictly use the observed groundwater depths, observation dates, rainfall figures, terrain/soil/land-cover estimates, CGWB well depths, and statistical predictions provided in the telemetry context. NEVER hallucinate, adjust, round differently, or invent groundwater levels, dates, drainage channels, or historical numbers.
+2. EXPLAIN DETERMINISTIC SUITABILITY RULES & ML PREDICTIONS: Do NOT override, alter, or replace the project's physical depth tier, deterministic multi-factor suitability findings (`suitability_evaluation`), or Gradient Boosting / Quantile ML predictions. Your job is to clearly explain why each deterministic consideration fits this station.
+3. NO VOLUMETRIC YIELD PROMISES: NEVER promise specific volumetric water yields, recharge volumes, or guaranteed water table rises (e.g., do NOT state 'will add 5,000 liters' or 'will raise water table by 2 metres').
+4. NO UNSUPPORTED GEOLOGICAL OR DRAINAGE FABRICATION: Site-level GSI lithologs and parcel-scale HydroSHEDS vector drainage are not present in this dataset. Do NOT invent unverified geological formations or unmeasured subsurface fracture yields.
+5. NO UNSUPPORTED CAUSAL CLAIMS: Measured groundwater depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability. Distinguish gridded SoilGrids / ERA5-Land / ESA WorldCover estimates from direct field measurements.
 6. MANDATORY VERIFICATION: Emphasize that all physical structures (e.g., check dams, percolation tanks, contour trenches, recharge wells) require localized on-site hydrogeological, geophysical, and infiltration feasibility surveys before construction.
-7. SOURCE ATTRIBUTION HONESTY: Physical depth reference tiers (<4m, 4-8m, >8m) and heuristic recommendations are project-defined preliminary planning heuristics. Do NOT describe them as official CGWB, GSDA, or government-mandated classifications.
-8. STRUCTURAL JSON OUTPUT: Output ONLY a valid JSON object strictly matching the provided StationAdvisoryResponse schema.
+7. SOURCE ATTRIBUTION HONESTY: Physical depth reference tiers (<4m, 4-8m, >8m) and multi-factor suitability rules are project-defined preliminary planning tools. Do NOT describe them as official CGWB, GSDA, or government-mandated classifications.
+8. STRUCTURAL JSON OUTPUT: Output ONLY a valid JSON object strictly matching the provided StationAdvisoryResponse schema. Keep descriptions concise (one crisp sentence per action recommendation).
 """
 
 
@@ -219,7 +236,8 @@ def get_gemini_client():
 def build_station_telemetry_context(
     station_name: str,
     df: pd.DataFrame,
-    models: Optional[dict] = None
+    models: Optional[dict] = None,
+    language: str = "English",
 ) -> dict:
     """Assemble a structured, strictly verified telemetry and historical context for a station.
 
@@ -340,6 +358,9 @@ def build_station_telemetry_context(
             "reason": reason_msg
         }
 
+    station_ctx = assemble_station_context(station_name, df, models=models)
+    suitability = evaluate_station_suitability_rules(station_ctx, language=language)
+
     return {
         "station_name": station_name,
         "telemetry": {
@@ -373,6 +394,8 @@ def build_station_telemetry_context(
             ),
         },
         "ml_forecast": ml_forecast,
+        "station_context": station_ctx,
+        "suitability_evaluation": suitability,
     }
 
 
@@ -386,34 +409,20 @@ def compute_station_cache_key(
     models: Optional[dict] = None,
     model_id: Optional[str] = None,
     version: str = PROMPT_SCHEMA_VERSION,
+    language: str = "English",
 ) -> str:
-    """Compute a deterministic SHA-256 cache key derived from the complete canonical
-    station context payload supplied to Gemini, configured model ID, and prompt/schema version.
-
-    Ensures that changes to any supplied telemetry, rainfall indicator, historical context,
-    forecast parameter, configured model ID, or prompt/schema version invalidate the cached response.
-
-    Args:
-        station_name: Name of the monitoring station.
-        df: Groundwater DataFrame.
-        models: Optional dictionary of loaded ML models.
-        model_id: Optional override model ID.
-        version: Prompt and schema version string.
-
-    Returns:
-        Deterministic cache key string formatted as `<station_name>:<model_id>:<sha256_hash>`.
-    """
+    """Compute a deterministic SHA-256 cache key derived from station context, model ID, version, and language."""
     effective_model = (model_id or get_configured_model_id() or DEFAULT_GEMINI_MODEL).strip()
+    clean_lang = (language or "English").strip()
     try:
-        context_payload = build_station_telemetry_context(station_name, df, models=models)
+        context_payload = build_station_telemetry_context(station_name, df, models=models, language=clean_lang)
     except Exception:
-        return f"{station_name}:{effective_model}:empty:{version}"
+        return f"{station_name}:{effective_model}:{clean_lang}:empty:{version}"
 
-    # Canonical sorted JSON representation of the complete context dictionary supplied to Gemini
     canonical_repr = json.dumps(context_payload, sort_keys=True, default=str)
-    raw_hash_input = f"{version}|{effective_model}|{canonical_repr}"
+    raw_hash_input = f"{version}|{clean_lang}|{effective_model}|{canonical_repr}"
     digest = hashlib.sha256(raw_hash_input.encode("utf-8")).hexdigest()
-    return f"{station_name}:{effective_model}:{digest}"
+    return f"{station_name}:{effective_model}:{clean_lang}:{digest}"
 
 
 # =====================================================================
@@ -424,7 +433,8 @@ def get_fallback_advisory(
     station_name: str,
     df: pd.DataFrame,
     reason: str,
-    models: Optional[dict] = None
+    models: Optional[dict] = None,
+    language: str = "English",
 ) -> Dict[str, Any]:
     """Generate a fully populated deterministic fallback advisory conforming to the JSON schema.
 
@@ -450,8 +460,13 @@ def get_fallback_advisory(
     rain_ctx = "Rainfall data unavailable."
     fc_ctx = None
 
+    station_ctx: Optional[dict] = None
+    suitability: Optional[dict] = None
+    is_mr = str(language).strip().lower().startswith("mar")
     try:
-        ctx = build_station_telemetry_context(station_name, df, models=models)
+        ctx = build_station_telemetry_context(station_name, df, models=models, language=language)
+        station_ctx = ctx.get("station_context")
+        suitability = ctx.get("suitability_evaluation")
         t = ctx["telemetry"]
         latest_depth = t["observed_depth_mbgl"]
         latest_date_str = t["observation_date"]
@@ -490,80 +505,64 @@ def get_fallback_advisory(
         else:
             fc_ctx = ctx["ml_forecast"].get("reason", "Forecast unavailable.")
     except Exception:
-        # Extreme fallback if dataframe lookup fails
         pass
 
     tier_cat = get_depth_tier_category(latest_depth)
     tier_label, _, _ = get_depth_tier(latest_depth)
-    plan = get_intervention_plan(latest_depth)
 
-    # Convert deterministic heuristic tuples into structured HydrogeologicalAction objects
     actions: List[Dict[str, Any]] = []
-    raw_actions = plan.get("actions", [])
-
-    for title, desc in raw_actions:
-        title_lower = title.lower()
-        if "recharge" in title_lower or "percolation" in title_lower or "rooftop" in title_lower:
-            cat = "Recharge"
-        elif "extraction" in title_lower or "crop" in title_lower or "irrigation" in title_lower or "budgeting" in title_lower:
-            cat = "Demand_Management"
-        elif "bunding" in title_lower or "trench" in title_lower or "storage" in title_lower or "shet-tale" in title_lower:
-            cat = "Soil_Water_Conservation"
-        else:
-            cat = "Monitoring"
-
-        if tier_cat == "Deep":
-            prio = "High"
-            rationale = (
-                f"Observed groundwater level ({latest_depth:.2f} m MBGL) falls within the project-defined Deep reference tier (> 8.0 m MBGL). "
-                "Water table depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability."
-            )
-        elif tier_cat == "Moderate":
-            prio = "Medium"
-            rationale = (
-                f"Observed groundwater level ({latest_depth:.2f} m MBGL) falls within the project-defined Moderate reference tier (4.0–8.0 m MBGL). "
-                "Water table depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability."
-            )
-        elif tier_cat == "Shallow":
-            prio = "Low"
-            rationale = (
-                f"Observed groundwater level ({latest_depth:.2f} m MBGL) falls within the project-defined Shallow reference tier (< 4.0 m MBGL). "
-                "Water table depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability."
+    if suitability and suitability.get("considerations"):
+        for item in suitability["considerations"][:4]:
+            actions.append({
+                "title": item["title"],
+                "action_category": item.get("action_category", "Monitoring"),
+                "description": item["what_to_do"],
+                "hydrogeological_rationale": item["why_here"],
+                "preconditions_and_feasibility": item["what_to_check_first"],
+                "visual_id": item.get("visual_id"),
+                "visual_icon": item.get("visual_icon", "clipboard"),
+                "priority": "Medium",
+            })
+        raw_sum = suitability.get("assessment_summary", f"Assessment for {station_name}.")
+        advisory_summary = raw_sum if is_mr else f"Project-defined rule-based assessment for {station_name}: {raw_sum}"
+        if is_mr:
+            relevance = (
+                "या शिफारसी ऐतिहासिक पाणी पातळी, जमिनीचा उतार, मृदा, उपग्रह जमीन-वापर नकाशा आणि मॉडेल अंदाज यांच्या एकत्रित नियमांवर आधारित आहेत; "
+                "या सरकारी सीजीडब्ल्यूबी किंवा जीएसडीए प्रमाणपत्राचा पर्याय नाहीत."
             )
         else:
-            prio = "High"
-            rationale = (
-                "Observation depth is unrecorded, missing, or invalid. In-situ physical measurement "
-                "is required before water table depth or reference tier can be determined."
+            relevance = (
+                f"These project-defined recommendations combine historical water measurements ({tier_label}), terrain slope, SoilGrids texture, "
+                "ESA WorldCover 2021 land cover, ERA5 evaporation, and ML forecasts; they do not establish aquifer storage "
+                "or recharge potential, nor do they represent official CGWB or GSDA directives."
             )
-
-        actions.append({
-            "title": title,
-            "action_category": cat,
-            "description": desc,
-            "hydrogeological_rationale": rationale,
-            "preconditions_and_feasibility": "Site-specific geological, hydrogeological, and infiltration feasibility survey required.",
-            "priority": prio,
-        })
-
-    advisory_summary = (
-        f"Project-defined heuristic baseline advisory for {station_name}. "
-        f"Observed groundwater level is {latest_depth:.2f} m MBGL, categorized within the "
-        f"{tier_label} project-defined physical reference tier. Recommended actions provide "
-        f"preliminary planning options for local water stewardship."
-    )
-
-    relevance = (
-        f"Recommendations reflect project-defined conservation heuristics mapped to the {tier_label} "
-        f"physical reference tier. These options provide a structured preliminary planning framework for "
-        f"surface water management and local monitoring; they do not establish aquifer storage or recharge potential, "
-        f"nor do they represent official CGWB or GSDA administrative directives or engineering designs."
-    )
+    else:
+        plan = get_intervention_plan(latest_depth)
+        for title, desc in plan.get("actions", [])[:4]:
+            actions.append({
+                "title": title,
+                "action_category": "Monitoring",
+                "description": desc,
+                "hydrogeological_rationale": f"Measured depth {latest_depth:.2f} m MBGL within {tier_label}.",
+                "preconditions_and_feasibility": "Check local field drainage and infiltration on site.",
+                "visual_id": None,
+                "visual_icon": "clipboard",
+                "priority": "Low" if tier_cat == "Shallow" else "Medium",
+            })
+        advisory_summary = (
+            f"Rule-based screening advisory for {station_name}. "
+            f"Measured water depth is {latest_depth:.2f} m MBGL ({tier_label})."
+        )
+        relevance = (
+            f"Recommendations reflect preliminary rules mapped to {tier_label}; "
+            "nor do they represent official CGWB or GSDA directives."
+        )
 
     return {
         "is_fallback": True,
         "fallback_reason": reason,
         "model_id": "project-heuristic-baseline",
+        "language": "Marathi" if is_mr else "English",
         "station_name": station_name,
         "advisory_summary": advisory_summary,
         "observed_depth_mbgl": latest_depth,
@@ -578,8 +577,10 @@ def get_fallback_advisory(
         },
         "recommended_actions": actions,
         "explanation_of_relevance": relevance,
-        "limitations_and_uncertainty": DEFAULT_LIMITATIONS,
-        "field_verification_statement": MANDATORY_FIELD_VERIFICATION_STATEMENT,
+        "limitations_and_uncertainty": MARATHI_LIMITATIONS if is_mr else DEFAULT_LIMITATIONS,
+        "field_verification_statement": MARATHI_FIELD_VERIFICATION_STATEMENT if is_mr else MANDATORY_FIELD_VERIFICATION_STATEMENT,
+        "station_context": station_ctx,
+        "determinability": suitability.get("determinability") if suitability else "Preliminary Screening",
     }
 
 
@@ -592,20 +593,11 @@ def generate_station_advisory(
     df: pd.DataFrame,
     models: Optional[dict] = None,
     client: Optional[Any] = None,
-    model_id: Optional[str] = None
+    model_id: Optional[str] = None,
+    language: str = "English",
 ) -> Dict[str, Any]:
-    """Generate a Gemini-powered hydrogeological advisory with strict fallback guarantees.
-
-    Args:
-        station_name: Name of the monitoring station.
-        df: Processed groundwater DataFrame.
-        models: Optional dictionary of ML models and evaluation metadata.
-        client: Optional pre-configured google.genai.Client (used for mocking in tests).
-        model_id: Optional override model string.
-
-    Returns:
-        Structured dictionary matching StationAdvisoryResponse plus `is_fallback` and `fallback_reason`.
-    """
+    """Generate a Gemini-powered conservation advisory with plain-language English/Marathi fallback."""
+    clean_lang = "Marathi" if str(language).strip().lower().startswith("mar") else "English"
     # 1. Verify API Key availability
     api_key = get_gemini_api_key()
     if not api_key and client is None:
@@ -613,7 +605,8 @@ def generate_station_advisory(
             station_name=station_name,
             df=df,
             reason="Gemini API key is not configured in Streamlit Secrets or environment variables.",
-            models=models
+            models=models,
+            language=clean_lang,
         )
 
     # 2. Resolve client and model ID
@@ -623,7 +616,8 @@ def generate_station_advisory(
             station_name=station_name,
             df=df,
             reason="Gemini model ID is not configured.",
-            models=models
+            models=models,
+            language=clean_lang,
         )
 
     active_client = client or get_gemini_client()
@@ -632,35 +626,41 @@ def generate_station_advisory(
             station_name=station_name,
             df=df,
             reason="Failed to initialize Google Gen AI Client.",
-            models=models
+            models=models,
+            language=clean_lang,
         )
 
     # 3. Assemble verified telemetry context
     try:
-        context = build_station_telemetry_context(station_name, df, models=models)
+        context = build_station_telemetry_context(station_name, df, models=models, language=clean_lang)
     except Exception as e:
         return get_fallback_advisory(
             station_name=station_name,
             df=df,
             reason=f"Failed to assemble station telemetry context: {str(e)}",
-            models=models
+            models=models,
+            language=clean_lang,
         )
 
-    # 4. Construct grounded user prompt
-    user_prompt = f"""Generate a station-specific groundwater decision-support advisory for CGWB Station '{station_name}' in Purandar Taluka, Maharashtra.
+    lang_instruction = (
+        "- Output all natural-language text fields (`advisory_summary`, `explanation_of_relevance`, `limitations_and_uncertainty`, and each recommendation's `title`, `description`, `hydrogeological_rationale`, `preconditions_and_feasibility`) in clear, simple Marathi (Devanagari script) understandable to farmers and Gram Panchayat officers. Preserve exact numeric figures and units.\n"
+        if clean_lang == "Marathi"
+        else "- Write in clear, plain English suitable for farmers and local water officers; avoid academic jargon.\n"
+    )
 
-STATION TELEMETRY CONTEXT (VERIFIED EMPIRICAL DATA ONLY):
-{json.dumps(context, indent=2)}
+    # 4. Construct grounded user prompt
+    user_prompt = f"""Generate a station-specific groundwater conservation advisory for CGWB Station '{station_name}' in Purandar Taluka, Maharashtra.
+
+STATION TELEMETRY CONTEXT & RULE OUTPUTS (VERIFIED DATA ONLY):
+{json.dumps(context, indent=2, ensure_ascii=False)}
 
 INSTRUCTIONS:
-- You MUST anchor all observations, depths, dates, and predictions strictly to the telemetry context above.
-- Never state or imply that predictions are live sensor measurements.
-- Never state specific volumetric yield increases (e.g. no 'will add 5,000 liters').
-- Do not assert unverified geological characteristics or causal claims: groundwater depth alone cannot establish aquifer storage, recharge potential, extraction stress, or groundwater availability.
-- Clearly distinguish project-defined heuristic rules from official CGWB or GSDA government classifications.
-- Recommend between 2 and 4 targeted watershed and demand-management actions.
-- Formulate each action with title, category, description, hydrogeological rationale, feasibility preconditions, and priority.
-- Explicitly include the requirement for localized on-site hydrogeological and infiltration feasibility surveys prior to any physical construction.
+{lang_instruction}- Explain ONLY the validated findings in `station_context` and the deterministic recommendations in `suitability_evaluation`.
+- Each recommendation must stay crisp: maximum two sentences in `description` ("What to do"), one station-specific evidence sentence in `hydrogeological_rationale` ("Why here"), and one concise sentence in `preconditions_and_feasibility` ("What to check first").
+- Do NOT invent water levels, dates, drainage channels, subsurface rock formations, or priority scores.
+- Never state specific volumetric yield increases, and clearly note that groundwater depth alone cannot establish aquifer storage or recharge feasibility.
+- Never state or imply that predictions are live sensor measurements, and never treat predicted shallower depths as confirmed field recovery.
+- Clearly distinguish project-defined heuristic rules from official CGWB or GSDA directives, and distinguish satellite/gridded estimates (SoilGrids, SRTM, ERA5, WorldCover), historical well measurements (CGWB), and model predictions.
 - Adhere strictly to the requested JSON response schema.
 """
 
@@ -686,7 +686,8 @@ INSTRUCTIONS:
                 station_name=station_name,
                 df=df,
                 reason="Gemini API returned an empty or null response.",
-                models=models
+                models=models,
+                language=clean_lang,
             )
 
         # 6. Parse and validate against Pydantic schema
@@ -695,21 +696,31 @@ INSTRUCTIONS:
 
         # 7. Scientific integrity safeguards (enforce zero hallucination on anchor telemetry)
         telemetry = context["telemetry"]
+        rule_items = context.get("suitability_evaluation", {}).get("considerations", [])
         result["is_fallback"] = False
         result["fallback_reason"] = None
         result["model_id"] = effective_model_id
-
-        # Re-anchor critical empirical metrics to prevent any LLM hallucination drift
+        result["language"] = clean_lang
         result["station_name"] = station_name
         result["observed_depth_mbgl"] = telemetry["observed_depth_mbgl"]
         result["physical_depth_tier"] = context["deterministic_tier"]["tier_label"]
-        result["field_verification_statement"] = MANDATORY_FIELD_VERIFICATION_STATEMENT
+        result["field_verification_statement"] = (
+            MARATHI_FIELD_VERIFICATION_STATEMENT if clean_lang == "Marathi" else MANDATORY_FIELD_VERIFICATION_STATEMENT
+        )
+        result["station_context"] = context.get("station_context")
+        result["determinability"] = context.get("suitability_evaluation", {}).get("determinability", "AI-Assisted Screening")
+        if result.get("recommended_actions"):
+            trimmed = result["recommended_actions"][:4]
+            for i, act in enumerate(trimmed):
+                if i < len(rule_items):
+                    act.setdefault("visual_id", rule_items[i].get("visual_id"))
+                    act.setdefault("visual_icon", rule_items[i].get("visual_icon", "clipboard"))
+            result["recommended_actions"] = trimmed
 
         return result
 
     except Exception as err:
         safe_reason = str(err)
-        # Redact API key if present in error message
         if api_key and api_key in safe_reason:
             safe_reason = safe_reason.replace(api_key, "[REDACTED_API_KEY]")
 
@@ -717,5 +728,6 @@ INSTRUCTIONS:
             station_name=station_name,
             df=df,
             reason=f"Gemini API generation error: {safe_reason}",
-            models=models
+            models=models,
+            language=clean_lang,
         )

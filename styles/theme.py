@@ -36,16 +36,16 @@ THEME_PALETTES = {
         "chart_grid": "#23414B",
     },
     "light": {
-        "bg_primary": "#F5F7F4",
+        "bg_primary": "#F4F7F6",
         "bg_secondary": "#EAEFEA",
         "bg_surface": "#FFFFFF",
         "bg_surface_hover": "#F0F5F2",
         "border": "#DCE6E2",
-        "text_primary": "#24343A",
-        "text_secondary": "#647579",
-        "text_muted": "#88989C",
-        "teal_accent": "#168C83",
-        "blue_accent": "#123B46",
+        "text_primary": "#1E2D33",
+        "text_secondary": "#55686D",
+        "text_muted": "#7A8C91",
+        "teal_accent": "#13877F",
+        "blue_accent": "#123D46",
         "callout_bg": "#D8EEE8",
         "callout_border": "#B6DCD3",
         "callout_text": "#24343A",
@@ -110,10 +110,10 @@ def apply_theme(theme: str = None) -> None:
             
     palette = get_theme_palette(theme)
     
-    # Generate dynamic override styles for the active theme
-    theme_css = f"""
-    <style>
-        {css_content}
+    # Inject clean typography & custom CSS overrides (start <style> at col 0 for CommonMark Type-1 HTML)
+    theme_css = f"""<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+{css_content}
         
         :root {{
             color-scheme: {theme};
@@ -200,11 +200,99 @@ def apply_theme(theme: str = None) -> None:
         section[data-testid="stSidebar"] .sidebar-brand-tagline {{
             color: {palette['teal_accent']} !important;
         }}
+        section[data-testid="stSidebar"] .sidebar-footer-title {{
+            color: {palette['text_secondary']} !important;
+        }}
         section[data-testid="stSidebar"] .sidebar-footer-sub {{
             color: {palette['text_muted']} !important;
         }}
         section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {{
             background-color: {palette['bg_surface_hover']} !important;
+        }}
+        section[data-testid="stSidebar"] .sidebar-nav-label {{
+            font-size: 0.70rem !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.08em !important;
+            color: {palette['text_muted']} !important;
+            margin: 4px 0 6px 8px !important;
+        }}
+        /* Sidebar Nav Buttons: flat, borderless, strictly left-aligned editorial links */
+        section[data-testid="stSidebar"] button {{
+            justify-content: flex-start !important;
+            text-align: left !important;
+            border-radius: 8px !important;
+            padding: 0.54rem 0.78rem !important;
+            box-shadow: none !important;
+            gap: 0.65rem !important;
+            transition: background-color 0.14s ease, color 0.14s ease !important;
+        }}
+        section[data-testid="stSidebar"] button > div {{
+            justify-content: flex-start !important;
+            width: 100% !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"] {{
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            color: {palette['text_secondary']} !important;
+            font-weight: 500 !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"] p,
+        section[data-testid="stSidebar"] button[kind="secondary"] span {{
+            color: {palette['text_secondary']} !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover {{
+            background-color: rgba(19, 135, 127, 0.08) !important;
+            border-color: transparent !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover p,
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover span {{
+            color: {palette['text_primary']} !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="primary"] {{
+            background-color: {'rgba(19, 135, 127, 0.11)' if theme == 'light' else 'rgba(53, 208, 193, 0.14)'} !important;
+            border: 1px solid {'rgba(19, 135, 127, 0.22)' if theme == 'light' else 'rgba(53, 208, 193, 0.25)'} !important;
+            box-shadow: inset 3px 0 0 {palette['teal_accent']} !important;
+            font-weight: 650 !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="primary"] p,
+        section[data-testid="stSidebar"] button[kind="primary"] span {{
+            color: {'#0E6B64' if theme == 'light' else '#5CE1D4'} !important;
+            font-weight: 650 !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="primary"]:hover {{
+            background-color: {'rgba(19, 135, 127, 0.16)' if theme == 'light' else 'rgba(53, 208, 193, 0.20)'} !important;
+        }}
+        /* Sidebar Segmented Light / Dark Theme Switcher */
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] {{
+            background-color: {palette['bg_secondary']} !important;
+            border: 1px solid {palette['border']} !important;
+            border-radius: 10px !important;
+            padding: 3px !important;
+            gap: 4px !important;
+        }}
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button {{
+            justify-content: center !important;
+            text-align: center !important;
+            padding: 0.38rem 0.5rem !important;
+            border-radius: 7px !important;
+        }}
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button > div {{
+            justify-content: center !important;
+        }}
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button[kind="primary"] {{
+            background-color: {palette['bg_surface']} !important;
+            border: 1px solid {palette['border']} !important;
+            box-shadow: 0 1px 3px rgba(18, 61, 70, 0.08) !important;
+        }}
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button[kind="primary"] p,
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button[kind="primary"] span {{
+            color: {palette['teal_accent']} !important;
+            font-weight: 650 !important;
+        }}
+        section[data-testid="stSidebar"] div[data-testid="stHorizontalBlock"] button[kind="secondary"] {{
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
         }}
         .telemetry-card {{
             background-color: {palette['bg_surface']} !important;
@@ -305,7 +393,26 @@ def apply_theme(theme: str = None) -> None:
             height: 100% !important;
         }}
 
-        /* Filter & Selectbox Labels - High Contrast Protection */
+        /* Filter, Slider, Checkbox, TextInput & Selectbox Labels - High Contrast Protection */
+        [data-testid="stWidgetLabel"],
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] span,
+        div[data-testid="stCheckbox"] label,
+        div[data-testid="stCheckbox"] label p,
+        div[data-testid="stCheckbox"] label span,
+        div[data-testid="stRadio"] label,
+        div[data-testid="stRadio"] label p,
+        div[data-testid="stRadio"] label span,
+        div[data-testid="stRadio"] div[role="radiogroup"] p,
+        div[data-testid="stRadio"] div[role="radiogroup"] span,
+        div[data-testid="stTextInput"] label,
+        div[data-testid="stTextInput"] input,
+        div[data-testid="stMultiSelect"] label,
+        div[data-testid="stSlider"] label,
+        div[data-testid="stSlider"] label p,
+        div[data-testid="stSlider"] label span,
+        div[data-testid="stSlider"] [data-testid="stTickBarMin"],
+        div[data-testid="stSlider"] [data-testid="stTickBarMax"],
         div[data-testid="stSelectbox"] label,
         div[data-testid="stSelectbox"] label p,
         div[data-testid="stSelectbox"] label span,
@@ -314,6 +421,21 @@ def apply_theme(theme: str = None) -> None:
         div[data-testid="stSelectbox"] [data-testid="stWidgetLabel"] span {{
             color: {palette['text_primary']} !important;
             font-weight: 550 !important;
+        }}
+        div[data-testid="stTextInput"] input {{
+            background-color: {palette['bg_surface']} !important;
+            border: 1px solid {palette['border']} !important;
+            border-radius: 8px !important;
+        }}
+        div[data-testid="stMultiSelect"] input::placeholder,
+        div[data-testid="stTextInput"] input::placeholder,
+        div[data-baseweb="select"] input::placeholder,
+        div[data-baseweb="select"] [data-baseweb="tag"] + input::placeholder {{
+            color: {palette['text_muted']} !important;
+            opacity: 1 !important;
+        }}
+        div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div {{
+            color: {palette['text_secondary']} !important;
         }}
 
         /* Dropdowns & Select Components (Theme-aware borders, no red outlines, accessible focus) */
@@ -328,7 +450,39 @@ def apply_theme(theme: str = None) -> None:
             color: {palette['text_primary']} !important;
             box-shadow: none !important;
             outline: none !important;
+            cursor: pointer !important;
             transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+        }}
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] input,
+        div[data-testid="stSelectbox"] input[readonly] {{
+            caret-color: transparent !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            color: transparent !important;
+            width: 1px !important;
+        }}
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        div[data-baseweb="popover"] > div > div,
+        div[data-baseweb="popover"] ul[role="listbox"],
+        ul[data-baseweb="menu"] {{
+            background-color: {palette['bg_surface']} !important;
+            border: 1px solid {palette['border']} !important;
+            border-color: {palette['border']} !important;
+            border-radius: 8px !important;
+            color: {palette['text_primary']} !important;
+            box-shadow: 0 8px 24px rgba(3, 10, 14, 0.25) !important;
+        }}
+        div[data-baseweb="popover"] li[role="option"],
+        ul[data-baseweb="menu"] li[role="option"] {{
+            color: {palette['text_primary']} !important;
+            background-color: {palette['bg_surface']} !important;
+        }}
+        div[data-baseweb="popover"] li[role="option"]:hover,
+        ul[data-baseweb="menu"] li[role="option"]:hover,
+        ul[data-baseweb="menu"] li[aria-selected="true"] {{
+            background-color: {palette['bg_surface_hover']} !important;
+            color: {palette['teal_accent']} !important;
         }}
 
         div[data-testid="stSelectbox"] div[data-rac][role="group"]:hover,
@@ -351,19 +505,46 @@ def apply_theme(theme: str = None) -> None:
             outline: none !important;
         }}
 
-        /* Inputs, buttons and text inside selectbox */
+        /* Inputs, buttons, placeholder divs and SVG icons inside select/multiselect & tooltips */
         div[data-testid="stSelectbox"] input,
-        div[data-testid="stSelectbox"] input[data-rac] {{
+        div[data-testid="stSelectbox"] input[data-rac],
+        div[data-testid="stMultiSelect"] input {{
             color: {palette['text_primary']} !important;
             outline: none !important;
             border: none !important;
             box-shadow: none !important;
         }}
 
+        div[data-testid="stMultiSelect"] div[data-baseweb="select"] div,
+        div[data-testid="stMultiSelect"] div[data-baseweb="select"] span,
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] div,
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] span {{
+            color: {palette['text_primary']} !important;
+        }}
+        div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div > div:first-child {{
+            color: {palette['text_secondary']} !important;
+        }}
+        div[data-baseweb="tag"] {{
+            background-color: #13877F !important;
+            color: #FFFFFF !important;
+        }}
+        div[data-baseweb="tag"] span {{
+            color: #FFFFFF !important;
+        }}
+        div[data-baseweb="select"] svg,
         div[data-testid="stSelectbox"] button[data-rac] {{
             color: {palette['text_secondary']} !important;
+            fill: {palette['text_secondary']} !important;
             border: none !important;
             outline: none !important;
+        }}
+        [data-testid="stTooltipIcon"],
+        [data-testid="stTooltipHoverTarget"],
+        [data-testid="stTooltipIcon"] svg,
+        [data-testid="stTooltipHoverTarget"] svg {{
+            color: {palette['text_secondary']} !important;
+            stroke: {palette['text_secondary']} !important;
+            opacity: 0.9 !important;
         }}
 
         /* Suppress unwanted red outline from normal and internal elements */
@@ -373,12 +554,17 @@ def apply_theme(theme: str = None) -> None:
         }}
 
         div[data-testid="stSelectbox"] div[data-rac][role="group"]:focus-visible,
-        div[data-testid="stSelectbox"] input:focus-visible,
         div[data-baseweb="select"]:focus-visible,
-        div[data-testid="stSelectbox"]:focus-visible,
-        div[data-baseweb="select"] input:focus-visible {{
+        div[data-testid="stSelectbox"]:focus-visible {{
             outline: 2px solid {palette['teal_accent']} !important;
             outline-offset: 1px !important;
+        }}
+        div[data-testid="stSelectbox"] input:focus,
+        div[data-testid="stSelectbox"] input:focus-visible,
+        div[data-baseweb="select"] input:focus,
+        div[data-baseweb="select"] input:focus-visible {{
+            outline: none !important;
+            box-shadow: none !important;
         }}
 
         /* Targeted Streamlit Alert Theming & Contrast Protection */
@@ -488,20 +674,26 @@ def apply_theme(theme: str = None) -> None:
         button[kind="primary"],
         .stButton > button[kind="primary"],
         button[data-testid="baseButton-primary"] {{
-            background-color: {palette['blue_accent']} !important;
+            background-color: #13877F !important;
             color: #FFFFFF !important;
-            border: 1px solid {palette['blue_accent']} !important;
+            border: 1px solid #13877F !important;
             border-radius: 8px !important;
             font-weight: 600 !important;
-            padding: 0.5rem 1.1rem !important;
+            padding: 0.52rem 1.15rem !important;
             transition: all 0.15s ease !important;
-            box-shadow: 0 1px 2px rgba(18, 59, 70, 0.08) !important;
+            box-shadow: 0 2px 6px rgba(18, 61, 70, 0.12) !important;
+        }}
+        button[kind="primary"] p,
+        button[kind="primary"] span,
+        .stButton > button[kind="primary"] p,
+        .stButton > button[kind="primary"] span {{
+            color: #FFFFFF !important;
         }}
         button[kind="primary"]:hover,
         .stButton > button[kind="primary"]:hover,
         button[data-testid="baseButton-primary"]:hover {{
-            background-color: {palette['teal_accent']} !important;
-            border-color: {palette['teal_accent']} !important;
+            background-color: #123D46 !important;
+            border-color: #123D46 !important;
             color: #FFFFFF !important;
         }}
         button[kind="secondary"],
@@ -514,12 +706,24 @@ def apply_theme(theme: str = None) -> None:
             font-weight: 550 !important;
             transition: all 0.15s ease !important;
         }}
+        button[kind="secondary"] p,
+        button[kind="secondary"] span,
+        .stButton > button:not([kind="primary"]) p,
+        .stButton > button:not([kind="primary"]) span {{
+            color: {palette['text_primary']} !important;
+        }}
         button[kind="secondary"]:hover,
         .stButton > button[kind="secondary"]:hover,
         .stButton > button:not([kind="primary"]):hover {{
             border-color: {palette['teal_accent']} !important;
             color: {palette['teal_accent']} !important;
             background-color: {palette['bg_surface_hover']} !important;
+        }}
+        button[kind="secondary"]:hover p,
+        button[kind="secondary"]:hover span,
+        .stButton > button:not([kind="primary"]):hover p,
+        .stButton > button:not([kind="primary"]):hover span {{
+            color: {palette['teal_accent']} !important;
         }}
 
         /* Tabs Styling - Aqua Teal Highlight */
@@ -555,6 +759,7 @@ def apply_theme(theme: str = None) -> None:
             overflow: hidden !important;
             background-color: {palette['bg_surface']} !important;
         }}
+        {"div[data-testid='stDataFrame'] canvas { filter: invert(0.91) hue-rotate(180deg) contrast(0.96); }" if theme == "dark" else ""}
 
         /* Prominent Titles in Deep Teal */
         .main-header,
@@ -566,6 +771,5 @@ def apply_theme(theme: str = None) -> None:
         h1, h2, h3 {{
             color: {palette['blue_accent']} !important;
         }}
-    </style>
-    """
+</style>"""
     st.markdown(theme_css, unsafe_allow_html=True)

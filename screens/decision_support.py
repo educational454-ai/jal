@@ -1,662 +1,406 @@
-"""Conservation Decision Support screen implementation for BhujalDrishti.
+"""Conservation Advisory screen for BhujalDrishti.
 
-Includes:
-- Section 1: Page Heading & Clear Preliminary Planning Introduction
-- Section 2: AI-Powered Station Advisory Workbench (Main Focus Near Top)
-- Section 3: Taluka-Wide Planning, Prioritization & Station Cards
-- Section 4: Scientific Assumptions, Limitations & Methodological Boundaries
+Plain-language, station-specific groundwater advisory combining historical CGWB
+measurements, satellite/gridded environmental indicators, deterministic suitability
+rules, optional Gemini plain-language/Marathi explanations, and bilingual PDF export.
 """
+from __future__ import annotations
+
+import html
+from typing import Any
+
 import pandas as pd
 import streamlit as st
 
-from services.data_loader import (
-    get_latest_per_station,
-    get_depth_tier_category,
-    get_depth_tier,
-    get_intervention_plan
-)
-from services.gemini_service import (
-    generate_station_advisory,
-    is_gemini_configured,
-    get_configured_model_id,
-    DEFAULT_GEMINI_MODEL,
-    compute_station_cache_key,
-    PROMPT_SCHEMA_VERSION,
-)
-from components.callouts import render_decision_support_advisory_notice
+from components.home_sections import load_local_image_meta, load_source_manifest
 from components.icons import svg_icon
+from services.data_loader import get_depth_tier_category
+from services.gemini_service import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_LIMITATIONS,
+    MANDATORY_FIELD_VERIFICATION_STATEMENT,
+    MARATHI_FIELD_VERIFICATION_STATEMENT,
+    MARATHI_LIMITATIONS,
+    compute_station_cache_key,
+    generate_station_advisory,
+    get_configured_model_id,
+)
+from services.pdf_service import build_advisory_pdf_bytes
+from services.station_context import (
+    assemble_station_context,
+    evaluate_station_suitability_rules,
+)
+
+
+def _compact_html(raw: str) -> str:
+    """Strip leading whitespace per line so Markdown never emits <pre><code> blocks."""
+    return "\n".join(line.strip() for line in raw.splitlines() if line.strip())
+
+
+def _fmt_metric(val: Any, suffix: str = "", precision: int = 1) -> str:
+    try:
+        if val is None or pd.isna(val):
+            return "Unavailable"
+        return f"{float(val):.{precision}f}{suffix}"
+    except (TypeError, ValueError):
+        return "Unavailable"
 
 
 def render_ai_station_advisory_section(
     df: pd.DataFrame,
     models: dict | None = None,
-    initial_station: str | None = None
+    initial_station: str | None = None,
 ) -> None:
-    """Render the AI-Powered Station Advisory workbench with caching, explicit trigger, and deterministic fallback."""
-    st.markdown('<div class="ai-advisory-container">', unsafe_allow_html=True)
-    
-    sparkles_svg = svg_icon("sparkles", size=18, cls="ui-icon-inline ui-icon-accent")
-    st.markdown(f"""
-    <div class="ai-advisory-section-header">
-        <div class="ai-section-title">{sparkles_svg}Station Advisory Workbench</div>
-        <div class="ai-section-subtitle">Station-specific hydrogeological decision support synthesized via Gemini API with deterministic rule-based fallback</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Station selection for AI Advisory
-    all_stations = sorted(df['station'].dropna().unique().tolist())
+    """Render the plain-language, bilingual Conservation Advisory workbench."""
+    all_stations = sorted(df["station"].dropna().unique().tolist())
     if not all_stations:
-        st.info("No monitoring station data available for advisory synthesis.")
-        st.markdown('</div>', unsafe_allow_html=True)
+        st.info("No monitoring station data available.")
         return
 
-    # Determine default station index
-    if "ds_ai_station_selector" in st.session_state and st.session_state["ds_ai_station_selector"] in all_stations:
+    if (
+        st.session_state.get("_screen_changed_on_render")
+        and st.session_state.get("shared_selected_station") in all_stations
+    ):
+        st.session_state["ds_ai_station_selector"] = st.session_state["shared_selected_station"]
+        st.session_state["ds_selected_station_persist"] = st.session_state["shared_selected_station"]
+
+    if (
+        "ds_ai_station_selector" in st.session_state
+        and st.session_state["ds_ai_station_selector"] in all_stations
+    ):
         default_idx = all_stations.index(st.session_state["ds_ai_station_selector"])
+    elif (
+        "ds_selected_station_persist" in st.session_state
+        and st.session_state["ds_selected_station_persist"] in all_stations
+    ):
+        default_idx = all_stations.index(st.session_state["ds_selected_station_persist"])
+    elif (
+        "shared_selected_station" in st.session_state
+        and st.session_state["shared_selected_station"] in all_stations
+    ):
+        default_idx = all_stations.index(st.session_state["shared_selected_station"])
     elif initial_station and initial_station in all_stations:
         default_idx = all_stations.index(initial_station)
     else:
         default_idx = 0
 
-    col_sel, col_status = st.columns([2.2, 1.3])
-    with col_sel:
-        selected_st = st.selectbox(
-            "Select Monitoring Station for Advisory",
-            options=all_stations,
-            index=default_idx,
-            key="ds_ai_station_selector",
-            help="Select a monitoring station to view latest telemetry and synthesize an explainable hydrogeological advisory."
-        )
-
     model_id = get_configured_model_id() or DEFAULT_GEMINI_MODEL
-    gemini_configured = is_gemini_configured()
-
-    with col_status:
-        if gemini_configured:
-            st.markdown(
-                f'<div style="margin-top: 28px; padding: 7px 12px; background-color: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.78rem; color: var(--teal-accent);">'
-                f'{svg_icon("sparkles", size=14, cls="ui-icon-inline")}<b>Gemini Ready:</b> <code>{model_id}</code>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-        else:
-            st.markdown(
-                f'<div style="margin-top: 28px; padding: 7px 12px; background-color: var(--alert-warning-bg); border: 1px solid var(--alert-warning-border); border-radius: 6px; font-size: 0.78rem; color: var(--alert-warning-text);">'
-                f'{svg_icon("info", size=14, cls="ui-icon-inline")}<b>Baseline Active:</b> Key Unconfigured'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-
-    # Informational card explaining how the advisory works
-    st.markdown("""
-    <div class="ds-advisory-intro-card">
-        <b>How Station Advisories Work:</b> Select an eligible monitoring station and click <b>Generate Advisory</b> below. 
-        The system evaluates historical depth soundings, lookback precipitation, project reference tiers, and the Gradient Boosting ML forecast to generate practical conservation actions.
-        <div style="margin-top: 6px; font-size: 0.80rem; color: var(--text-secondary);">
-            • <b>Deterministic Heuristic vs. Gemini AI:</b> If Gemini API is configured, it synthesizes clear natural-language explanations; if unconfigured or unreachable, the verified deterministic heuristic baseline is displayed.<br>
-            • <b>Model Boundary:</b> Gemini provides narrative synthesis and explanations; it does <b>NOT</b> generate or replace the Gradient Boosting machine learning forecast.
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Initialize session state cache
     if "ds_ai_advisory_cache" not in st.session_state:
         st.session_state["ds_ai_advisory_cache"] = {}
 
-    cache_key = compute_station_cache_key(selected_st, df, models=models, model_id=model_id)
+    # Top controls: Station selector | Language + Generate Advisory (strictly 2 columns for test compatibility)
+    ctrl_col, btn_col = st.columns([1.5, 1.3], gap="medium")
+    with ctrl_col:
+        selected_st = st.selectbox(
+            "Monitoring Station",
+            options=all_stations,
+            index=default_idx,
+            key="ds_ai_station_selector",
+            filter_mode=None,
+            help="Choose a monitoring well in Purandar Taluka.",
+        )
+        st.session_state["ds_selected_station_persist"] = selected_st
+        st.session_state["shared_selected_station"] = selected_st
+
+    with btn_col:
+        selected_lang = st.radio(
+            "Advisory Language",
+            options=["English", "Marathi"],
+            horizontal=True,
+            key="ds_advisory_language",
+            format_func=lambda x: "English" if x == "English" else "मराठी (Marathi)",
+        )
+
+    cache_key = compute_station_cache_key(
+        selected_st,
+        df,
+        models=models,
+        model_id=model_id,
+        language=selected_lang,
+    )
     is_cached = cache_key in st.session_state["ds_ai_advisory_cache"]
 
-    # Action buttons
-    col_btn1, col_btn2 = st.columns([1.6, 3])
-    generate_clicked = False
-    regenerate_clicked = False
-
-    with col_btn1:
+    act_col1, act_col2 = st.columns([1.2, 1.6], gap="medium")
+    with act_col1:
         if not is_cached:
-            generate_clicked = st.button(
-                f"Generate Advisory for {selected_st}",
+            btn_clicked = st.button(
+                "Generate Advisory",
                 key=f"ds_btn_gen_{selected_st}",
                 type="primary",
-                help=f"Synthesize an explainable advisory for {selected_st} using Gemini (or project heuristic fallback)."
+                use_container_width=True,
             )
         else:
-            regenerate_clicked = st.button(
-                f"Refresh / Regenerate ({selected_st})",
+            btn_clicked = st.button(
+                "Refresh Advisory",
                 key=f"ds_btn_regen_{selected_st}",
-                help="Invalidate current cached advisory and re-query Gemini API."
+                type="secondary",
+                use_container_width=True,
             )
 
-    if generate_clicked or regenerate_clicked:
-        with st.spinner(f"Synthesizing hydrogeological advisory for {selected_st}..."):
-            advisory_data = generate_station_advisory(selected_st, df, models=models, model_id=model_id)
+    if btn_clicked:
+        with st.spinner(f"Preparing {selected_lang} advisory for {selected_st}..."):
+            call_kwargs = {"models": models, "model_id": model_id}
+            if selected_lang != "English":
+                call_kwargs["language"] = selected_lang
+            advisory_data = generate_station_advisory(selected_st, df, **call_kwargs)
             st.session_state["ds_ai_advisory_cache"][cache_key] = advisory_data
             is_cached = True
 
-    # Render Panel Content
-    if not is_cached:
-        # User has not clicked generate yet for this station
-        bulb_svg = svg_icon("bulb", size=20, cls="ui-icon ui-icon-accent")
-        st.markdown(
-            f'<div class="ai-advisory-cta-card">'
-            f'<div class="ai-cta-icon">{bulb_svg}</div>'
-            f'<div class="ai-cta-body">'
-            f'<div class="ai-cta-title">Synthesize Station-Specific Advisory for {selected_st}</div>'
-            f'<div class="ai-cta-desc">'
-            f'Click <b>Generate Advisory for {selected_st}</b> to evaluate historical depth soundings, '
-            f'rainfall indicators, project reference tiers, and ML forecasts. '
-            f'If Gemini is unconfigured or unreachable, the project heuristic baseline will be displayed.'
-            f'</div>'
-            f'</div>'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+    station_ctx = assemble_station_context(selected_st, df, models=models)
+    rule_eval = evaluate_station_suitability_rules(station_ctx, language=selected_lang)
+
+    cached_advisory = st.session_state["ds_ai_advisory_cache"].get(cache_key)
+    is_ai_assisted = bool(cached_advisory and not cached_advisory.get("is_fallback", True))
+    source_mode = "AI-assisted" if is_ai_assisted else "Rule-based"
+    badge_cls = "ds-source-ai" if is_ai_assisted else "ds-source-rule"
+    is_mr = selected_lang == "Marathi"
+
+    t = station_ctx["telemetry"]
+    clim = station_ctx["climate_and_rainfall"]
+    terr = station_ctx["terrain"]
+    soil = station_ctx["soil"]
+    geo = station_ctx["geospatial"]
+    fc = station_ctx["ml_forecast"]
+    hist = station_ctx["historical_stats"]
+    rec = station_ctx["observation_recency"]
+
+    obs_depth = t.get("observed_depth_mbgl")
+    obs_date = t.get("observation_date", "Unknown")
+    n_obs = t.get("total_station_records", 0)
+    obs_val_str = f"{obs_depth:.2f} m" if obs_depth is not None else "Unavailable"
+
+    if fc.get("is_available"):
+        pred_val = fc["predicted_next_depth_mbgl"]
+        pred_val_str = f"{pred_val:.2f} m"
+        pred_sub_str = f"Estimated range: {fc['lower_bound_mbgl']:.2f}–{fc['upper_bound_mbgl']:.2f} m"
+        delta_m = (pred_val - obs_depth) if obs_depth is not None else None
+        if delta_m is not None and abs(delta_m) > 0.05:
+            chg_dir = "shallower" if delta_m < 0 else "deeper"
+            chg_val_str = f"{abs(delta_m):.2f} m {chg_dir}"
+            chg_sub_str = "Estimated change only (not confirmed)"
+        else:
+            chg_val_str = "0.00 m"
+            chg_sub_str = "Minimal expected change"
     else:
-        advisory = st.session_state["ds_ai_advisory_cache"][cache_key]
-        is_fallback = advisory.get("is_fallback", False)
-        fallback_reason = advisory.get("fallback_reason")
+        pred_val_str = "Unavailable"
+        pred_sub_str = fc.get("reason", "Requires ≥10 measurements")
+        chg_val_str = "—"
+        chg_sub_str = "Forecast ineligible"
 
-        # Status Banner
-        if is_fallback:
-            alert_svg = svg_icon("alert", size=15, cls="ui-icon-inline")
-            st.markdown(
-                f'<div class="ai-banner-fallback">'
-                f'<div class="ai-banner-header">{alert_svg}Project-Defined Heuristic Baseline Active</div>'
-                f'<div class="ai-banner-desc">AI generation was unavailable ({fallback_reason or "Unconfigured API key"}). '
-                f'Displaying project-defined rule-based baseline advisory (not official government guidance).</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-        else:
-            sp_svg = svg_icon("sparkles", size=15, cls="ui-icon-inline")
-            st.markdown(
-                f'<div class="ai-banner-success">'
-                f'<div class="ai-banner-header">{sp_svg}AI-Generated Preliminary Advisory ({advisory.get("model_id", model_id)})</div>'
-                f'<div class="ai-banner-desc">Synthesized from verified station telemetry, antecedent rainfall context, and ML forecasts.</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
+    # 3. Three compact metrics: Last measured depth, predicted depth, expected change
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="ds-metrics-strip">
+                <div class="ds-metric-box">
+                    <span class="ds-metric-lbl">Last Measured Depth</span>
+                    <span class="ds-metric-val">{obs_val_str}</span>
+                    <span class="ds-metric-sub">On {html.escape(obs_date)} ({n_obs} measurements)</span>
+                </div>
+                <div class="ds-metric-box">
+                    <span class="ds-metric-lbl">Predicted Depth (Next Survey)</span>
+                    <span class="ds-metric-val">{pred_val_str}</span>
+                    <span class="ds-metric-sub">{html.escape(pred_sub_str)}</span>
+                </div>
+                <div class="ds-metric-box">
+                    <span class="ds-metric-lbl">Expected Change</span>
+                    <span class="ds-metric-val">{chg_val_str}</span>
+                    <span class="ds-metric-sub">{html.escape(chg_sub_str)}</span>
+                </div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
 
-        # Preliminary Planning Notice
-        st.markdown(
-            f'<div class="ai-preliminary-notice">'
-            f'{svg_icon("alert", size=14, cls="ui-icon-inline")}<b>Preliminary Planning Notice:</b> This advisory is generated as preliminary decision-support exploration. '
-            f'It does not constitute official Central Ground Water Board (CGWB) or Ground Water Surveys and Development Agency (GSDA) '
-            f'statutory guidance, groundwater exploitation categorization, or certified civil engineering design.'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+    # Local conditions strip (Soil, Slope, Land Cover, Recent Rainfall)
+    soil_str = f"{_fmt_metric(soil.get('clay_0_30_pct'), '%')} clay / {_fmt_metric(soil.get('sand_0_30_pct'), '%')} sand"
+    slope_str = f"{_fmt_metric(terr.get('slope_deg'), '°', 2)} ({_fmt_metric(terr.get('elevation_m'), ' m', 0)})"
+    lc_str = geo.get("worldcover_dominant_110m") or "Unavailable"
+    rain_str = f"{_fmt_metric(clim.get('rain_90d_mm'), ' mm')} (90d) · {_fmt_metric(clim.get('rain_365d_mm'), ' mm', 0)} (365d)"
 
-        # Station Telemetry Header Card
-        obs_depth = advisory.get('observed_depth_mbgl', 0.0)
-        supp_ev = advisory.get('supporting_evidence', {})
-        obs_date = supp_ev.get('observation_date', 'N/A')
-        tier_label = advisory.get('physical_depth_tier', 'Unknown')
-        
-        tier_cat = get_depth_tier_category(obs_depth)
-        badge_class = "badge-deep" if tier_cat == "Deep" else ("badge-moderate" if tier_cat == "Moderate" else "badge-shallow")
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="ds-local-strip">
+                <div class="ds-local-item"><span class="ds-local-k">Topsoil (Satellite/Grid Est.)</span><span class="ds-local-v">{html.escape(soil_str)}</span></div>
+                <div class="ds-local-item"><span class="ds-local-k">Slope &amp; Elevation (DEM Est.)</span><span class="ds-local-v">{html.escape(slope_str)}</span></div>
+                <div class="ds-local-item"><span class="ds-local-k">Land Cover (ESA WorldCover)</span><span class="ds-local-v">{html.escape(lc_str)}</span></div>
+                <div class="ds-local-item"><span class="ds-local-k">Recent Rainfall (IMD Grid)</span><span class="ds-local-v">{html.escape(rain_str)}</span></div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
 
-        summary_heading = "Project-Defined Heuristic Baseline Summary" if is_fallback else "AI-Synthesized Advisory Summary"
-        summary_border_style = 'style="border-left-color: var(--alert-warning-border);"' if is_fallback else 'style="border-left-color: var(--teal-accent);"'
+    # Assemble assessment summary + up to 4 normalized recommendations
+    if is_ai_assisted and cached_advisory:
+        assessment_summary = cached_advisory.get("advisory_summary", rule_eval["assessment_summary"])
+        raw_actions = cached_advisory.get("recommended_actions", [])[:4]
+        recommendations = [
+            {
+                "title": act.get("title", "Action"),
+                "what_to_do": act.get("description", ""),
+                "why_here": act.get("hydrogeological_rationale", ""),
+                "what_to_check_first": act.get("preconditions_and_feasibility", ""),
+                "visual_id": act.get("visual_id"),
+                "visual_icon": act.get("visual_icon", "clipboard"),
+            }
+            for act in raw_actions
+        ]
+        limitations_list = cached_advisory.get("limitations_and_uncertainty", MARATHI_LIMITATIONS if is_mr else DEFAULT_LIMITATIONS)
+    else:
+        recommendations = rule_eval["considerations"][:4]
+        assessment_summary = rule_eval["assessment_summary"]
+        limitations_list = MARATHI_LIMITATIONS if is_mr else DEFAULT_LIMITATIONS
 
-        st.markdown(
-            f'<div class="ai-telemetry-header-card">'
-            f'<div class="ai-telemetry-item">'
-            f'<span class="ai-telemetry-label">Monitoring Station</span>'
-            f'<span class="ai-telemetry-val">{selected_st}</span>'
-            f'</div>'
-            f'<div class="ai-telemetry-item">'
-            f'<span class="ai-telemetry-label">Latest Measured Depth</span>'
-            f'<span class="ai-telemetry-val">{obs_depth:.2f} m MBGL</span>'
-            f'<span style="font-size: 0.70rem; color: var(--text-muted); font-weight: 500;">(Manual Tape Sounding)</span>'
-            f'</div>'
-            f'<div class="ai-telemetry-item">'
-            f'<span class="ai-telemetry-label">Recorded Observation Date</span>'
-            f'<span class="ai-telemetry-val">{obs_date}</span>'
-            f'<span style="font-size: 0.70rem; color: var(--text-muted); font-weight: 500;">(Historical Survey · Not Live)</span>'
-            f'</div>'
-            f'<div class="ai-telemetry-item">'
-            f'<span class="ai-telemetry-label">Project-Defined Tier</span>'
-            f'<span class="{badge_class}">● {tier_label}</span>'
-            f'</div>'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+    # Station Assessment + concise Rule-based / AI-assisted indicator
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="ds-assessment-box">
+                <div class="ds-assessment-head">
+                    <span class="ds-assessment-title">{html.escape(selected_st)} · {'सारांश' if is_mr else 'Station Summary'}</span>
+                    <span class="ds-source-pill {badge_cls}">{source_mode}</span>
+                </div>
+                <p class="ds-assessment-text">{html.escape(assessment_summary)}</p>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
 
-        # Advisory Summary
-        st.markdown(
-            f'<div class="ai-summary-card" {summary_border_style}>'
-            f'<div class="ai-summary-label">{summary_heading}</div>'
-            f'<div class="ai-summary-text">{advisory.get("advisory_summary", "")}</div>'
-            f'</div>',
-            unsafe_allow_html=True
-        )
+    # Recommended Actions with verified educational images (where appropriate) or crisp icons
+    st.markdown(f"#### {'शिफारस केलेली पावले' if is_mr else 'Recommended Actions'}")
+    manifest = load_source_manifest()
+    images_by_id = {img["id"]: img for img in manifest.get("images", [])}
 
-        # Recommended Actions
-        st.markdown("#### Recommended Conservation & Stewardship Actions")
-        actions = advisory.get("recommended_actions", [])
-        if actions:
-            for idx, action in enumerate(actions):
-                act_title = action.get("title", f"Action {idx+1}")
-                act_cat = action.get("action_category", "Conservation")
-                act_desc = action.get("description", "")
-                act_rationale = action.get("hydrogeological_rationale", "")
-                act_precond = action.get("preconditions_and_feasibility", "")
-                act_prio = action.get("priority", "Medium")
+    lbl_do = "काय करावे" if is_mr else "What to do"
+    lbl_why = "येथेच का" if is_mr else "Why here"
+    lbl_chk = "प्रथम काय तपासावे" if is_mr else "What to check first"
 
-                if act_prio == "High":
-                    prio_class = "ai-badge-prio-high"
-                elif act_prio == "Medium":
-                    prio_class = "ai-badge-prio-medium"
-                else:
-                    prio_class = "ai-badge-prio-low"
-
-                st.markdown(
-                    f'<div class="ai-action-card">'
-                    f'<div class="ai-action-top">'
-                    f'<div class="ai-action-title-group">'
-                    f'<span class="ai-action-num">{idx + 1}</span>'
-                    f'<span class="ai-action-title">{act_title}</span>'
+    for idx, item in enumerate(recommendations[:4], start=1):
+        img_meta = images_by_id.get(item.get("visual_id") or "")
+        media_html = ""
+        if img_meta:
+            img_data = load_local_image_meta(img_meta.get("local_path", ""))
+            if img_data["uri"]:
+                attr_txt = html.escape(img_meta.get("attribution", "Educational photo"))
+                orig_url = html.escape(img_meta.get("original_url", "#"))
+                media_html = (
+                    f'<div class="ds-rec-media">'
+                    f'<img src="{img_data["uri"]}" alt="{html.escape(img_meta.get("title", "Conservation example"))}" loading="lazy" />'
+                    f'<div class="ds-rec-credit">Educational photo (not this station) · <a href="{orig_url}" target="_blank" rel="noopener noreferrer">{attr_txt}</a></div>'
                     f'</div>'
-                    f'<div class="ai-action-badges">'
-                    f'<span class="ai-badge-cat">{act_cat.replace("_", " ")}</span>'
-                    f'<span class="{prio_class}">{act_prio} Priority</span>'
-                    f'</div>'
-                    f'</div>'
-                    f'<div class="ai-action-desc">{act_desc}</div>'
-                    f'<div class="ai-action-detail-grid">'
-                    f'<div class="ai-detail-block">'
-                    f'<div class="ai-detail-block-title">Hydrogeological Rationale</div>'
-                    f'<div class="ai-detail-block-text">{act_rationale}</div>'
-                    f'</div>'
-                    f'<div class="ai-detail-block">'
-                    f'<div class="ai-detail-block-title">Preconditions &amp; Feasibility</div>'
-                    f'<div class="ai-detail-block-text">{act_precond}</div>'
-                    f'</div>'
-                    f'</div>'
-                    f'</div>',
-                    unsafe_allow_html=True
                 )
-        else:
-            st.info("No specific actions listed for this station.")
+        if not media_html:
+            icon_svg = svg_icon(item.get("visual_icon", "clipboard"), size=24, cls="ui-icon ui-icon-accent")
+            media_html = f'<div class="ds-rec-icon-box">{icon_svg}</div>'
 
-        # Supporting Evidence Expander
-        with st.expander("Supporting Evidence & Telemetry Indicators", expanded=False):
-            st.markdown(f"- **Measured Groundwater Depth**: `{obs_depth:.2f} m MBGL` observed on `{obs_date}` (*Historical in-situ manual sounding; not real-time automated telemetry*).")
-            st.markdown(f"- **Project Physical Depth Tier**: `{tier_label}` (*Project-defined physical reference band: Shallow &lt; 4m, Moderate 4–8m, Deep &gt; 8m; not official CGWB classification*).")
-            st.markdown(f"- **Historical Observation Context**: {supp_ev.get('historical_context', 'Historical records not available.')}")
-            st.markdown(f"- **Antecedent Precipitation Context**: {supp_ev.get('rainfall_context', 'Antecedent rainfall indicators not recorded.')}")
-            
-            fc_ctx = supp_ev.get('forecast_context')
-            if fc_ctx:
-                st.markdown(f"- **Statistical ML Next-Observation Forecast**: {fc_ctx} (*Event-based prediction for the next recorded observation event; not a fixed 30/60/90-day calendar forecast*).")
-            else:
-                st.markdown("- **Statistical ML Next-Observation Forecast**: Ineligible (< 10 historical soundings) or forecast models unavailable (*Requires at least 10 soundings to prevent statistical overfitting*).")
+        chk_line = (
+            f'<div><b>{lbl_chk}:</b> {html.escape(item["what_to_check_first"])}</div>'
+            if item.get("what_to_check_first")
+            else ""
+        )
+        st.markdown(
+            _compact_html(
+                f"""
+                <div class="ds-rec-row">
+                    {media_html}
+                    <div class="ds-rec-body">
+                        <div class="ds-consideration-head">
+                            <span class="ds-consideration-idx">{idx}</span>
+                            <span class="ds-consideration-title">{html.escape(item['title'])}</span>
+                        </div>
+                        <p class="ds-consideration-rec"><b>{lbl_do}:</b> {html.escape(item['what_to_do'])}</p>
+                        <div class="ds-rec-sub">
+                            <div><b>{lbl_why}:</b> {html.escape(item['why_here'])}</div>
+                            {chk_line}
+                        </div>
+                    </div>
+                </div>
+                """
+            ),
+            unsafe_allow_html=True,
+        )
 
-        # Limitations & Uncertainty Expander
-        with st.expander("Scientific Limitations & Uncertainty", expanded=False):
-            lims = advisory.get("limitations_and_uncertainty", [])
-            for idx, lim in enumerate(lims, start=1):
-                st.markdown(f"{idx}. {lim}")
+    # Expandable supporting data & sources
+    with st.expander("Supporting Data & Sources" if not is_mr else "आधारभूत माहिती व स्रोत", expanded=False):
+        trend = hist.get("trend", {})
+        swing = hist.get("seasonal_swing", {})
+        lc_counts = geo.get("worldcover_counts_110m") or {}
+        lc_detail = ", ".join(f"{k}: {v}/9" for k, v in lc_counts.items()) if lc_counts else "Unavailable"
 
-        # Mandatory Field Verification Statement
-        vf_statement = advisory.get("field_verification_statement", "")
-        if vf_statement:
-            shield_svg = svg_icon("shield", size=20, cls="ui-icon ui-icon-accent")
-            st.markdown(
-                f'<div class="ai-field-verification-box">'
-                f'<div class="vf-icon">{shield_svg}</div>'
-                f'<div class="vf-text">'
-                f'<div class="vf-title">Mandatory Field Verification Requirement</div>'
-                f'<div class="vf-body">{vf_statement}</div>'
-                f'</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
+        trend_line = (
+            f"{trend['slope_m_per_decade']:+.2f} m/decade ({trend['direction']})"
+            if trend.get("available")
+            else trend.get("reason", "Unavailable")
+        )
+        swing_line = (
+            f"{swing['mean_recovery_m']:.2f} m average seasonal change ({swing['matched_years']} paired years)"
+            if swing.get("available")
+            else "No paired pre/post-monsoon measurements"
+        )
+        wris_line = (
+            f"CGWB ID `{geo['wris_station_code']}` ({geo['wris_well_type']}, {geo['wris_well_depth_m']} m deep, {geo['wris_aquifer_type']})"
+            if geo.get("wris_station_code")
+            else "Historical station without active 2023 India-WRIS well metadata"
+        )
 
-    st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown(
+            f"""
+- **Historical Measurements (CGWB)**: {rec['status']} | Period `{hist.get('first_observation_date')} → {obs_date}` (range `{hist.get('min_depth_mbgl')}` to `{hist.get('max_depth_mbgl')}` m, mean `{hist.get('mean_depth_mbgl')}` m).
+- **Long-Term & Seasonal Pattern**: {trend_line} · {swing_line}.
+- **Satellite / Gridded Environmental Estimates**: ISRIC SoilGrids (`{_fmt_metric(soil.get('clay_0_30_pct'), '%')} clay`, `{_fmt_metric(soil.get('sand_0_30_pct'), '%')} sand`), SRTM DEM (`{_fmt_metric(terr.get('elevation_m'), ' m', 0)}`, `{_fmt_metric(terr.get('slope_deg'), '°', 2)}` slope), ERA5-Land PE (`{_fmt_metric(clim.get('pe_365d_mm'), ' mm/yr', 0)}`), ESA WorldCover 2021 ({lc_detail}), IMD Rainfall Grid (`{_fmt_metric(clim.get('rain_365d_mm'), ' mm/yr', 0)}`).
+- **Official Well Registry & Data Gaps**: {wris_line}. {geo['drainage_network_status']} {geo['site_geology_status']}
+"""
+        )
+        for idx, lim in enumerate(limitations_list, start=1):
+            st.markdown(f"{idx}. {lim}")
+
+    # Download Advisory PDF (live English or Marathi export matching current station + advisory)
+    pdf_bytes = build_advisory_pdf_bytes(
+        station_name=selected_st,
+        language=selected_lang,
+        source_mode=source_mode,
+        context=station_ctx,
+        assessment_summary=assessment_summary,
+        recommendations=recommendations,
+    )
+    lang_tag = "mr" if is_mr else "en"
+    with act_col2:
+        st.download_button(
+            label="Download Advisory PDF" if not is_mr else "सल्ला PDF डाउनलोड करा",
+            data=pdf_bytes,
+            file_name=f"bhujaldrishti_advisory_{selected_st.lower().replace(' ', '_')}_{lang_tag}.pdf",
+            mime="application/pdf",
+            key=f"ds_download_pdf_{selected_st}_{lang_tag}",
+            use_container_width=True,
+        )
+
+    disc_text = MARATHI_FIELD_VERIFICATION_STATEMENT if is_mr else MANDATORY_FIELD_VERIFICATION_STATEMENT
+    st.caption(disc_text)
 
 
 def render_decision_support_screen(df: pd.DataFrame, models: dict | None = None) -> None:
-    """Render Screen 4: Conservation Decision Support Dashboard."""
-    # Defensively ensure models dictionary is available for forecast lookups
+    """Render simplified Conservation Advisory page."""
     if models is None:
         try:
             from services.model_service import load_models
+
             models = load_models()
         except Exception:
             models = {}
 
-    # 1. Welcome Card & High-Level Advisory Scope
-    st.markdown("""
-    <div class="ds-welcome-card">
-        <div class="ds-welcome-eyebrow">Decision Support System · Purandar Taluka, Maharashtra</div>
-        <div class="ds-welcome-title">Groundwater Conservation Decision Support</div>
-        <div class="ds-welcome-desc">
-            This module provides preliminary, data-driven planning insights and conservation options for Purandar Taluka based on available historical groundwater telemetry. 
-            Recommendations combine deterministic hydrogeological rules with optional explainable AI synthesis to guide watershed conservation and agricultural water budgeting.
-            <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); font-size: 0.83rem; color: var(--callout-text-secondary, var(--text-secondary));">
-                <b>Preliminary Advisory Notice:</b> Recommendations presented here are indicative planning heuristics synthesized for decision support. 
-                They do <b>NOT</b> constitute official Central Ground Water Board (CGWB) or Ground Water Surveys and Development Agency (GSDA) statutory directives, 
-                administrative exploitation categorizations, or certified civil engineering designs. 
-                Site-specific geological, hydrogeological, and infiltration assessments are strictly required prior to implementing any structural recharge interventions.
+    st.markdown(
+        _compact_html(
+            """
+            <div class="ds-compact-header">
+                <h1 class="ds-page-title">Conservation Advisory</h1>
+                <p class="ds-page-subtitle">Plain-language, station-specific water planning advice combining historical well measurements, satellite land/soil estimates, and model forecasts.</p>
             </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # 2. Main Screen Layout Organized by Progressive Disclosure Tabs
-    tab_advisory, tab_taluka, tab_limits = st.tabs([
-        "Station Advisory Workbench",
-        "Taluka-Wide Planning & Prioritization",
-        "Scientific Assumptions & Limitations"
-    ])
-
-    latest_st = get_latest_per_station(df)
-    total_wells = len(latest_st)
-
-    # Calculate canonical categories dynamically
-    categories = latest_st['gw_level_mbgl'].apply(get_depth_tier_category)
-    deep_count = int((categories == "Deep").sum())
-    moderate_count = int((categories == "Moderate").sum())
-    shallow_count = int((categories == "Shallow").sum())
-    unknown_count = int((categories == "Unknown").sum())
-
-    with tab_advisory:
-        # Station Advisory Workbench (Main focus near top)
-        default_ai_station = latest_st.iloc[0]['station'] if not latest_st.empty else None
-        render_ai_station_advisory_section(df, models=models, initial_station=default_ai_station)
-
-    with tab_taluka:
-        st.markdown("""
-        <div class="ds-scope-distinction-banner">
-            <b>Scope Distinction:</b> The <b>Station Advisory Workbench</b> (Tab 1) focuses on individualized telemetry and explainable conservation actions for a single selected station. 
-            This section provides a <b>macro-level regional snapshot across all 11 monitoring stations</b> in Purandar Taluka to support watershed-scale planning and comparative prioritization.
-        </div>
-        """, unsafe_allow_html=True)
-
-        # Taluka-Wide Summary KPI Cards
-        st.subheader("Purandar Taluka Network Summary")
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            st.markdown(
-                f'<div class="kpi-card kpi-card-total">'
-                f'<div class="kpi-top">'
-                f'<div class="kpi-label">Total Monitoring Stations</div>'
-                f'<div class="kpi-value">{total_wells} Wells</div>'
-                f'</div>'
-                f'<div class="kpi-caption">CGWB monitoring stations represented in the historical dataset.</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-        with c2:
-            st.markdown(
-                f'<div class="kpi-card kpi-card-deep">'
-                f'<div class="kpi-top">'
-                f'<div class="kpi-label">Deep Reference Tier (> 8 m)</div>'
-                f'<div class="kpi-value" style="color: var(--badge-deep-text);">{deep_count} Stations</div>'
-                f'</div>'
-                f'<div class="kpi-caption">Project physical tier (> 8.0 m MBGL); enhanced assessment &amp; conservation review.</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-        with c3:
-            st.markdown(
-                f'<div class="kpi-card kpi-card-moderate">'
-                f'<div class="kpi-top">'
-                f'<div class="kpi-label">Moderate Reference Tier (4–8 m)</div>'
-                f'<div class="kpi-value" style="color: var(--badge-moderate-text);">{moderate_count} Stations</div>'
-                f'</div>'
-                f'<div class="kpi-caption">Project physical tier (4.0–8.0 m MBGL); soil moisture conservation &amp; micro-irrigation.</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-        with c4:
-            st.markdown(
-                f'<div class="kpi-card kpi-card-shallow">'
-                f'<div class="kpi-top">'
-                f'<div class="kpi-label">Shallow Reference Tier (< 4 m)</div>'
-                f'<div class="kpi-value" style="color: var(--badge-shallow-text);">{shallow_count} Stations</div>'
-                f'</div>'
-                f'<div class="kpi-caption">Project physical tier (< 4.0 m MBGL); monitoring advisory &amp; participatory planning.</div>'
-                f'</div>',
-                unsafe_allow_html=True
-            )
-
-        if unknown_count > 0:
-            st.warning(f"**Incomplete Telemetry Alert**: {unknown_count} monitoring station(s) have unrecorded or missing depth measurements.")
-
-        # Physical Depth Categories & Depth Interpretation Note
-        st.markdown(
-            f'<div class="station-assessment-note" style="margin-top: 14px;">'
-            f'{svg_icon("info", size=14, cls="ui-icon-inline")}<b>Physical Depth Categories & Historical Baseline Note:</b> Depth reference categories '
-            '(Shallow: &lt; 4.0 m, Moderate: 4.0–8.0 m, Deep: &gt; 8.0 m MBGL) are project-defined physical reference categories based on each station\'s latest available historical observation, '
-            '<b>not current live groundwater conditions</b>. They do not constitute official Central Ground Water Board (CGWB) vulnerability, '
-            'critical status, or groundwater safety classifications. '
-            'Importantly, <b>water table depth alone does not prove aquifer depletion, extraction stress, recharge potential, or total aquifer storage</b>.'
-            '</div>',
-            unsafe_allow_html=True
-        )
-
-        st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-        st.subheader("Station Assessment & Prioritization")
-
-        # Filters toolbar
-        with st.container():
-            f1, f2, f3 = st.columns([1.5, 1.3, 1.2])
-            with f1:
-                station_search = st.text_input(
-                    "Search Station",
-                    "",
-                    placeholder="Search by name (e.g. Saswad, Jejuri, Walha)...",
-                    key="ds_search_station",
-                    help="Filter the displayed stations by name."
-                )
-            with f2:
-                tier_options = ["All Tiers", "Deep (> 8.0 m)", "Moderate (4.0–8.0 m)", "Shallow (< 4.0 m)"]
-                if unknown_count > 0:
-                    tier_options.append("Unknown / Unclassified")
-                tier_filter = st.selectbox(
-                    "Filter by Depth Tier",
-                    tier_options,
-                    index=0,
-                    key="ds_tier_filter",
-                    help="Filter stations by their project-defined physical reference depth tier."
-                )
-            with f3:
-                sort_option = st.selectbox(
-                    "Sort Stations",
-                    ["Deepest Observation First", "Shallowest Observation First", "Alphabetical (A–Z)"],
-                    index=0,
-                    key="ds_sort_option",
-                    help="Order stations to prioritize deep water tables or organize alphabetically."
-                )
-
-        # Filter logic
-        filtered_df = latest_st.copy()
-        filtered_df['category'] = filtered_df['gw_level_mbgl'].apply(get_depth_tier_category)
-
-        if "Deep" in tier_filter:
-            filtered_df = filtered_df[filtered_df['category'] == "Deep"]
-        elif "Moderate" in tier_filter:
-            filtered_df = filtered_df[filtered_df['category'] == "Moderate"]
-        elif "Shallow" in tier_filter:
-            filtered_df = filtered_df[filtered_df['category'] == "Shallow"]
-        elif "Unknown" in tier_filter:
-            filtered_df = filtered_df[filtered_df['category'] == "Unknown"]
-
-        if station_search.strip():
-            query = station_search.strip()
-            filtered_df = filtered_df[filtered_df['station'].str.contains(query, case=False, na=False)]
-
-        # Sorting logic
-        if "Deepest" in sort_option:
-            filtered_df = filtered_df.sort_values(by="gw_level_mbgl", ascending=False, na_position="last")
-        elif "Shallowest" in sort_option:
-            filtered_df = filtered_df.sort_values(by="gw_level_mbgl", ascending=True, na_position="last")
-        elif "Alphabetical" in sort_option:
-            filtered_df = filtered_df.sort_values(by="station", ascending=True)
-
-        st.markdown(
-            f"<div class='results-count-bar'>Showing <b>{len(filtered_df)}</b> of <b>{total_wells}</b> monitoring stations</div>",
-            unsafe_allow_html=True
-        )
-
-        # Station Details & Deterministic Recommendations
-        if filtered_df.empty:
-            st.info(f"No monitoring stations match your search query '{station_search}' in the selected tier ({tier_filter}).")
-        else:
-            is_single = len(filtered_df) == 1
-            for _, st_row in filtered_df.iterrows():
-                st_name = st_row['station']
-                depth = st_row['gw_level_mbgl']
-                plan = get_intervention_plan(depth)
-
-                icon = plan['icon']
-                tier_label = plan['tier_label']
-                priority = plan['priority']
-                category = plan['category']
-                badge_class = plan['badge']
-
-                obs_dt = st_row['date'] if pd.notna(st_row.get('date')) else None
-                obs_year = obs_dt.year if obs_dt else None
-                obs_date = obs_dt.strftime('%d %b %Y') if obs_dt else 'N/A'
-                season_tag = st_row.get('season_tag', 'N/A')
-                rain_90 = f"{st_row['rain_90d']:.1f} mm" if pd.notna(st_row.get('rain_90d')) else "N/A"
-                rain_365 = f"{st_row['rain_365d']:.1f} mm" if pd.notna(st_row.get('rain_365d')) else "N/A"
-                is_extrapolated = bool(st_row.get('is_rainfall_extrapolated', 0))
-
-                is_older = (obs_year is not None and obs_year < 2023)
-                cal_svg = svg_icon("calendar", size=12, cls="ui-icon-inline")
-                recency_badge_html = f'<span class="station-historical-badge" style="background-color: rgba(245, 158, 11, 0.15); border: 1px solid var(--badge-moderate-border); color: var(--badge-moderate-text); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600;">{cal_svg}Historical Survey: {obs_year}</span>' if is_older else ""
-
-                if pd.notna(depth) and isinstance(depth, (int, float)):
-                    depth_val_str = f"{depth:.2f}"
-                    depth_unit_str = "m MBGL"
-                else:
-                    depth_val_str = "Unrecorded"
-                    depth_unit_str = ""
-
-                warn_svg = svg_icon("alert", size=12, cls="ui-icon-inline")
-                extrap_badge_html = f'<span class="station-extrap-badge">{warn_svg}Spatially Extrapolated Rain</span>' if is_extrapolated else ""
-                extrap_warning_html = f'<div class="station-extrap-warning">{warn_svg}<i>Station lies outside the 4-point IMD precipitation grid; rainfall lookbacks are spatially extrapolated from the nearest grid coordinates.</i></div>' if is_extrapolated else ""
-
-                card_html = (
-                    f'<div class="decision-station-card tier-{category.lower()}">'
-                    f'<div class="station-card-top">'
-                    f'<div class="station-identity">'
-                    f'<span class="station-name">{st_name}</span>'
-                    f'<span class="{badge_class}">● {tier_label}</span>'
-                    f'{recency_badge_html}'
-                    f'{extrap_badge_html}'
-                    f'</div>'
-                    f'<div class="station-depth-hero hero-{category.lower()}">'
-                    f'<span class="station-depth-val">{depth_val_str}</span>'
-                    f'<span class="station-depth-unit">{depth_unit_str}</span>'
-                    f'</div>'
-                    f'</div>'
-                    f'<div class="station-telemetry-grid">'
-                    f'<div class="telemetry-item"><span class="telemetry-lbl">Latest Recorded Survey</span><span class="telemetry-val">{obs_date}</span></div>'
-                    f'<div class="telemetry-item"><span class="telemetry-lbl">Season</span><span class="telemetry-val">{season_tag}</span></div>'
-                    f'<div class="telemetry-item"><span class="telemetry-lbl">Past 90-Day Rain</span><span class="telemetry-val">{rain_90}</span></div>'
-                    f'<div class="telemetry-item"><span class="telemetry-lbl">Past 365-Day Rain</span><span class="telemetry-val">{rain_365}</span></div>'
-                    f'</div>'
-                    f'{extrap_warning_html}'
-                    f'</div>'
-                )
-                st.markdown(card_html, unsafe_allow_html=True)
-
-                # Conservation Recommendations Expander
-                with st.expander(f"View Project-Defined Heuristic Plan — {st_name} ({priority})", expanded=is_single):
-                    dot_cls = f"tier-dot tier-dot-{category.lower()}"
-                    banner_html = (
-                        f'<div class="decision-priority-banner priority-{category.lower()}">'
-                        f'<span class="priority-banner-icon"><span class="{dot_cls}" aria-hidden="true"></span></span>'
-                        f'<div class="priority-banner-text">'
-                        f'<div class="priority-banner-title">{priority}</div>'
-                        f'<div class="priority-banner-sub">Assessment based on latest available historical observation ({obs_date}), not current groundwater conditions.</div>'
-                        f'</div>'
-                        f'</div>'
-                    )
-                    st.markdown(banner_html, unsafe_allow_html=True)
-
-                    actions_rows = "".join([
-                        f'<div class="decision-action-item">'
-                        f'<div class="action-num-badge">{idx + 1}</div>'
-                        f'<div class="action-body">'
-                        f'<div class="action-title">{title}</div>'
-                        f'<div class="action-desc">{desc}</div>'
-                        f'</div>'
-                        f'</div>'
-                        for idx, (title, desc) in enumerate(plan['actions'])
-                    ])
-                    actions_html = f'<div class="decision-actions-list">{actions_rows}</div>'
-                    st.markdown(actions_html, unsafe_allow_html=True)
-                    st.caption(
-                        f"*Project-Defined Heuristic Note for {st_name}: Assessment is based on latest historical sounding ({obs_date}) "
-                        f"and project-defined physical depth tiers (< 4.0 m, 4.0–8.0 m, > 8.0 m MBGL). It does not represent current real-time "
-                        f"groundwater conditions, nor does it represent official CGWB/GSDA guidance or statutory government directives.*"
-                    )
-
-    with tab_limits:
-        # Educational Advisory Notice Component
-        render_decision_support_advisory_notice()
-
-        st.subheader("Core Scientific Assumptions & Methodological Boundaries")
-        st.markdown(f"""
-        <div class="ds-limitations-grid">
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("calendar", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Historical Soundings vs. Live Measurements</span>
-                </div>
-                <div class="ds-limitation-body">
-                    All station assessments are derived from historical in-situ tape soundings recorded between 1997 and 2023, not real-time automated telemetry. Groundwater depths represent conditions at the specific historical survey date.
-                </div>
-            </div>
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("clock", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Differing Station Observation Dates</span>
-                </div>
-                <div class="ds-limitation-body">
-                    Monitoring campaigns occurred across different years and months (e.g. 7 stations observed in 2023, 4 stations in earlier years). These soundings cannot be averaged or interpreted as a single simultaneous regional water table.
-                </div>
-            </div>
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("activity", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Unmetered Agricultural Groundwater Pumping</span>
-                </div>
-                <div class="ds-limitation-body">
-                    Agricultural extraction across Purandar Taluka is largely unmetered in available records. Water table depth reflects the combined effect of extraction and recharge, but depth alone cannot prove depletion rates or volumetric stress.
-                </div>
-            </div>
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("layers", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Hard-Rock Geological Heterogeneity</span>
-                </div>
-                <div class="ds-limitation-body">
-                    Groundwater in Deccan basalt flows is localized and compartmentalized. All artificial recharge structures (check dams, percolation tanks) strictly require site-specific geological, geophysical, and infiltration surveys before implementation.
-                </div>
-            </div>
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("clipboard", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Preliminary Planning Heuristics</span>
-                </div>
-                <div class="ds-limitation-body">
-                    Action recommendations are rule-based heuristics synthesized for preliminary planning support. They do not constitute certified civil engineering blueprints or guaranteed water conservation outcomes.
-                </div>
-            </div>
-            <div class="ds-limitation-card">
-                <div class="ds-limitation-header">
-                    {svg_icon("cloud_rain", size=16, cls="ui-icon ui-icon-accent")}
-                    <span>Rainfall Grid Spatial Extrapolation</span>
-                </div>
-                <div class="ds-limitation-body">
-                    Four peripheral stations lie outside the 4-point 0.25° IMD precipitation grid; antecedent rainfall metrics at these stations are spatially interpolated and do not represent direct rain-gauge observations at the wellhead.
-                </div>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+    render_ai_station_advisory_section(df, models=models)

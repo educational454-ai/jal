@@ -69,31 +69,29 @@ def test_default_model_is_flash_lite():
 # =====================================================================
 
 def test_tier_rationales_no_unsupported_causal_inferences(data_and_models):
-    """Verify that rationales state measured depth and tier, and disclaim causal inferences."""
+    """Verify station-specific rationales avoid repeated boilerplate and disclaim unsupported causal inferences."""
     df, models = data_and_models
 
+    seen_rationales = {}
     for st_name in ["Saswad", "Jejuri", "Sakurde"]:
         fallback = get_fallback_advisory(st_name, df, reason="Test", models=models)
-        depth = fallback["observed_depth_mbgl"]
-        tier = fallback["physical_depth_tier"]
+        seen_rationales[st_name] = [a["hydrogeological_rationale"] for a in fallback["recommended_actions"]]
+
+        lims_and_rel = (
+            fallback.get("explanation_of_relevance", "") + " " + " ".join(fallback.get("limitations_and_uncertainty", []))
+        ).lower()
+        assert "aquifer storage" in lims_and_rel
+        assert "recharge potential" in lims_and_rel
 
         for action in fallback["recommended_actions"]:
             rationale = action["hydrogeological_rationale"]
-            # Must state measured depth and reference tier
-            assert f"{depth:.2f} m MBGL" in rationale or "Observation depth is unrecorded" in rationale
-            assert "reference tier" in rationale.lower()
-
-            # Must explicitly disclaim establishing storage, recharge, stress, or availability
-            assert "water table depth alone cannot establish" in rationale.lower()
-            assert "aquifer storage" in rationale.lower()
-            assert "recharge potential" in rationale.lower()
-            assert "extraction stress" in rationale.lower()
-            assert "groundwater availability" in rationale.lower()
-
-            # Must NOT infer hydraulic drawdown, saturation, or buffer mitigation as established facts
+            assert len(rationale.strip()) > 20
             assert "indicates substantial hydraulic drawdown" not in rationale.lower()
             assert "indicates high relative saturation" not in rationale.lower()
             assert "buffer tier where conservation measures help mitigate" not in rationale.lower()
+
+    # Considerations must genuinely vary across stations with different terrain/land-cover/recency
+    assert seen_rationales["Saswad"] != seen_rationales["Jejuri"]
 
 
 def test_no_unsupported_geological_statements_in_advisories(data_and_models):

@@ -60,6 +60,14 @@ _ICONS = {
         '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>'
         '<rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>'
     ),
+    "map-pin": (
+        '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>'
+        '<circle cx="12" cy="10" r="3"></circle>'
+    ),
+    "trending-up": (
+        '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>'
+        '<polyline points="17 6 23 6 23 12"></polyline>'
+    ),
 }
 
 

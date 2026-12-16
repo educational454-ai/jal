@@ -1,433 +1,631 @@
-"""Groundwater Map screen implementation for BhujalDrishti."""
+"""Refined Groundwater Explorer GIS workbench for BhujalDrishti."""
+from __future__ import annotations
+
+import html
 import pandas as pd
 import streamlit as st
 
-from services.data_loader import (
-    get_latest_per_station, 
-    get_depth_tier_category,
-    get_depth_tier
-)
-from components.map_view import render_groundwater_map
-from components.metric_cards import render_kpi_card
-from components.callouts import render_spatial_model_status_expander
-from styles.theme import get_current_theme
 from components.icons import svg_icon
+from components.map_view import (
+    load_purandar_boundary_geojson,
+    render_groundwater_map,
+    validate_station_coordinates,
+)
+from components.sidebar import navigate_to
+from screens.analytics import render_groundwater_analytics_section
+from services.data_loader import get_depth_tier, get_depth_tier_category
+from services.spatial_idw import (
+    IDW_METHODOLOGY_NOTE,
+    build_date_station_snapshot,
+    compute_coverage_summary,
+    compute_idw_surface,
+    list_observation_dates,
+    select_default_observation_date,
+)
+from styles.theme import get_current_theme
+
+_TIER_ACCENT = {
+    "Shallow": "#13877F",
+    "Moderate": "#D9A044",
+    "Deep": "#D75C5C",
+    "Unknown": "#64748B",
+}
+
+_BASEMAP_OPTIONS = {
+    "Street (OpenStreetMap)": "street",
+    "Terrain (OpenTopoMap SRTM)": "terrain",
+    "Satellite (Esri Imagery)": "satellite",
+    "Minimal (CARTO)": "minimal",
+}
+
+_DEPTH_FILTER_OPTIONS = [
+    "All Depth Categories",
+    "Shallow (< 4 m MBGL)",
+    "Moderate (4–8 m MBGL)",
+    "Deep (> 8 m MBGL)",
+]
+
+_DEPTH_FILTER_MAP = {
+    "Shallow (< 4 m MBGL)": "Shallow",
+    "Moderate (4–8 m MBGL)": "Moderate",
+    "Deep (> 8 m MBGL)": "Deep",
+}
+
+
+def compute_observation_scope(
+    df: pd.DataFrame,
+    mode: str = "Latest available per station",
+    survey_year: int | None = None,
+    survey_season: str = "All Seasons in Year",
+) -> pd.DataFrame:
+    """Compute per-station monitoring snapshots for either Latest Available mode or Historical Period mode.
+
+    In Historical Period mode, returns ONLY actual observations recorded inside the selected period
+    without carrying older observations forward or interpolating missing measurements.
+    """
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    df_sorted = df.sort_values(["station", "date"]).copy()
+    df_sorted["date"] = pd.to_datetime(df_sorted["date"])
+    df_sorted["prev_date"] = df_sorted.groupby("station")["date"].shift(1)
+    df_sorted["prev_gw_level_mbgl"] = df_sorted.groupby("station")["gw_level_mbgl"].shift(1)
+    df_sorted["total_station_records"] = df_sorted.groupby("station")["date"].transform("count")
+    df_sorted["depth_change_m"] = df_sorted["gw_level_mbgl"] - df_sorted["prev_gw_level_mbgl"]
+    df_sorted["days_elapsed"] = (df_sorted["date"] - df_sorted["prev_date"]).dt.days
+
+    if mode == "Historical survey period":
+        scoped = df_sorted.copy()
+        if survey_year is not None:
+            scoped = scoped[scoped["year"] == int(survey_year)]
+        if survey_season and survey_season != "All Seasons in Year":
+            scoped = scoped[scoped["season_tag"] == survey_season]
+        if scoped.empty:
+            return scoped
+        return scoped.sort_values(["station", "date"]).groupby("station", as_index=False).last()
+
+    return df_sorted.groupby("station", as_index=False).last()
+
+
+def filter_explorer_stations(
+    scope_df: pd.DataFrame,
+    depth_category: str = "All Depth Categories",
+    station_search: str = "All Stations",
+    grid_filter: str = "All Stations",
+    recency_filter: str = "All Records",
+) -> pd.DataFrame:
+    """Filter scoped station snapshots by depth category, station search, grid status, and recency."""
+    if scope_df is None or scope_df.empty:
+        return pd.DataFrame() if scope_df is None else scope_df.copy()
+
+    out = scope_df.copy()
+    target_cat = _DEPTH_FILTER_MAP.get(depth_category)
+    if target_cat:
+        out = out[out["gw_level_mbgl"].apply(get_depth_tier_category) == target_cat]
+    if grid_filter == "Within 4-Point IMD Grid":
+        out = out[out["is_rainfall_extrapolated"].astype(int) == 0]
+    elif grid_filter == "Grid-Extrapolated":
+        out = out[out["is_rainfall_extrapolated"].astype(int) == 1]
+    if recency_filter == "2023 Survey Cycle":
+        out = out[pd.to_datetime(out["date"]).dt.year >= 2023]
+    elif recency_filter == "Older Records (< 2023)":
+        out = out[pd.to_datetime(out["date"]).dt.year < 2023]
+    if station_search and station_search != "All Stations":
+        out = out[out["station"] == station_search]
+    return out
+
+
+def compute_network_summary(scope_df: pd.DataFrame) -> dict[str, int]:
+    """Compute Total, Shallow, Moderate, and Deep counts from the active station scope."""
+    if scope_df is None or scope_df.empty:
+        return {"total": 0, "shallow": 0, "moderate": 0, "deep": 0}
+    cats = scope_df["gw_level_mbgl"].apply(get_depth_tier_category)
+    return {
+        "total": int(len(scope_df)),
+        "shallow": int((cats == "Shallow").sum()),
+        "moderate": int((cats == "Moderate").sum()),
+        "deep": int((cats == "Deep").sum()),
+    }
+
+
+def _render_station_inspection_panel(
+    filtered_stations: pd.DataFrame,
+    selected_station_option: str,
+    full_df: pd.DataFrame,
+    selected_date_label: str = "",
+) -> None:
+    """Render the right-column Station Inspection Panel for active or unavailable stations."""
+    if (
+        selected_station_option != "All Stations"
+        and not filtered_stations.empty
+        and (filtered_stations["station"] == selected_station_option).any()
+    ):
+        row = filtered_stations[filtered_stations["station"] == selected_station_option].iloc[0]
+        st_name = str(row["station"])
+        has_active_col = "is_active" in row.index
+        is_active = bool(row["is_active"]) if has_active_col else pd.notnull(row.get("gw_level_mbgl"))
+        is_active = bool(is_active and pd.notnull(row.get("gw_level_mbgl")))
+
+        if not is_active:
+            lat_str = f"{row['latitude']:.4f}°N" if pd.notnull(row.get("latitude")) else "Unrecorded"
+            lon_str = f"{row['longitude']:.4f}°E" if pd.notnull(row.get("longitude")) else "Unrecorded"
+            obs_date_str = selected_date_label or "—"
+            total_obs = int((full_df["station"] == st_name).sum())
+            is_eligible = total_obs >= 10
+            eligibility_txt = f"Eligible ({total_obs} obs)" if is_eligible else f"Ineligible ({total_obs} < 10 obs)"
+            st.markdown(
+                f"""
+                <div class="inspection-panel" style="border-top: 4px solid #8E9EA4;">
+                    <div class="inspection-eyebrow-row">
+                        <span class="inspection-eyebrow">Station Inspection</span>
+                        <span class="recency-pill-older">Unavailable</span>
+                    </div>
+                    <h2 class="inspection-station-name">{html.escape(st_name)}</h2>
+                    <div class="inspection-coords">{lat_str}, {lon_str}</div>
+                    <div class="inspection-depth-hero">
+                        <div class="inspection-depth-value" style="color: #8E9EA4;">— <span>m bgl</span></div>
+                        <div class="inspection-tier-pill" style="color: #64748B; border-color: #8E9EA455; background: rgba(142,158,164,0.14);">
+                            Excluded from IDW
+                        </div>
+                    </div>
+                    <div class="inspection-obs-date">Selected Date: <b>{html.escape(obs_date_str)}</b></div>
+                    <div class="inspection-meta-grid">
+                        <div class="inspection-meta-item">
+                            <span class="inspection-meta-lbl">Data Availability Status</span>
+                            <span class="inspection-meta-val">No observation available for the selected date.</span>
+                        </div>
+                        <div class="inspection-meta-item">
+                            <span class="inspection-meta-lbl">Archive Records</span>
+                            <span class="inspection-meta-val">{total_obs} historical soundings · {html.escape(eligibility_txt)}</span>
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("View Historical Trends", icon=":material/analytics:", type="secondary", use_container_width=True, key="inspect_btn_trends_unavail"):
+                st.session_state["explorer_analytics_stations"] = [st_name]
+                st.session_state["analytics_sync_pending"] = True
+                st.rerun()
+            if st.button("View Forecast", icon=":material/timeline:", type="primary", disabled=not is_eligible, use_container_width=True, key="inspect_btn_forecast_unavail"):
+                st.session_state["shared_selected_station"] = st_name
+                st.session_state["forecast_station_select"] = st_name
+                navigate_to("Forecast")
+            if st.button("Explore Conservation Advisory", icon=":material/eco:", type="secondary", use_container_width=True, key="inspect_btn_advisory_unavail"):
+                st.session_state["shared_selected_station"] = st_name
+                st.session_state["ds_ai_station_selector"] = st_name
+                st.session_state["ds_selected_station_persist"] = st_name
+                navigate_to("Decision Support")
+            return
+
+        depth = float(row["gw_level_mbgl"])
+        tier_cat = get_depth_tier_category(depth)
+        tier_label, _, _ = get_depth_tier(depth)
+        accent = _TIER_ACCENT.get(tier_cat, "#64748B")
+
+        obs_dt = pd.to_datetime(row["date"])
+        obs_date_str = obs_dt.strftime("%d %b %Y")
+        obs_year = int(obs_dt.year)
+        is_recent = obs_year >= 2023
+        recency_label = "2023 Cycle" if is_recent else f"Historical ({obs_year})"
+        recency_cls = "recency-pill-recent" if is_recent else "recency-pill-older"
+
+        lat_str = f"{row['latitude']:.4f}°N" if pd.notnull(row.get("latitude")) else "Unrecorded"
+        lon_str = f"{row['longitude']:.4f}°E" if pd.notnull(row.get("longitude")) else "Unrecorded"
+
+        prev_depth = row.get("prev_gw_level_mbgl")
+        prev_date = row.get("prev_date")
+        prev_str = (
+            f"{float(prev_depth):.2f} m ({pd.to_datetime(prev_date).strftime('%d %b %Y')})"
+            if pd.notnull(prev_depth) and pd.notnull(prev_date)
+            else "No prior observation"
+        )
+
+        change = row.get("depth_change_m")
+        days = row.get("days_elapsed")
+        if pd.isna(change):
+            change_str = "—"
+            elapsed_str = "Single / baseline record"
+        else:
+            direction = "Deeper" if change > 0 else ("Shallower" if change < 0 else "Unchanged")
+            change_str = f"{change:+.2f} m ({direction})"
+            if pd.isna(days):
+                elapsed_str = "—"
+            else:
+                d_int = int(days)
+                if d_int >= 2000:
+                    elapsed_str = f"{d_int:,} days (6.0-yr gap)"
+                elif d_int > 365:
+                    elapsed_str = f"{d_int} days ({d_int / 365.25:.1f}-yr gap)"
+                else:
+                    elapsed_str = f"{d_int} days"
+
+        rain90 = f"{float(row['rain_90d']):.1f} mm" if pd.notnull(row.get("rain_90d")) else "N/A"
+        rain365 = f"{float(row['rain_365d']):.1f} mm" if pd.notnull(row.get("rain_365d")) else "N/A"
+        extrap_tag = "Extrapolated (outside 4-pt grid)" if bool(row.get("is_rainfall_extrapolated", 0)) else "Within 4-pt IMD grid"
+
+        total_obs = int((full_df["station"] == st_name).sum())
+        is_eligible = total_obs >= 10
+        eligibility_txt = f"Eligible ({total_obs} obs)" if is_eligible else f"Ineligible ({total_obs} < 10 obs)"
+
+        st.markdown(
+            f"""
+            <div class="inspection-panel" style="border-top: 4px solid {accent};">
+                <div class="inspection-eyebrow-row">
+                    <span class="inspection-eyebrow">Station Inspection</span>
+                    <span class="{recency_cls}">{html.escape(recency_label)}</span>
+                </div>
+                <h2 class="inspection-station-name">{html.escape(st_name)}</h2>
+                <div class="inspection-coords">{lat_str}, {lon_str} · {html.escape(str(row.get('season_tag', '')))}</div>
+                <div class="inspection-depth-hero">
+                    <div class="inspection-depth-value" style="color: {accent};">{depth:.2f} <span>m bgl</span></div>
+                    <div class="inspection-tier-pill" style="color: {accent}; border-color: {accent}44; background: {accent}14;">
+                        {html.escape(tier_label)}
+                    </div>
+                </div>
+                <div class="inspection-obs-date">Observed <b>{obs_date_str}</b> · Contributes to IDW</div>
+                <div class="inspection-meta-grid">
+                    <div class="inspection-meta-item">
+                        <span class="inspection-meta-lbl">Previous Observation</span>
+                        <span class="inspection-meta-val">{html.escape(prev_str)}</span>
+                    </div>
+                    <div class="inspection-meta-item">
+                        <span class="inspection-meta-lbl">Observed Change &amp; Interval</span>
+                        <span class="inspection-meta-val">{html.escape(change_str)} · {html.escape(elapsed_str)}</span>
+                    </div>
+                    <div class="inspection-meta-item">
+                        <span class="inspection-meta-lbl">90d / 365d Antecedent Rain</span>
+                        <span class="inspection-meta-val">{rain90} · {rain365}</span>
+                        <span class="inspection-meta-sub">{html.escape(extrap_tag)}</span>
+                    </div>
+                    <div class="inspection-meta-item">
+                        <span class="inspection-meta-lbl">Forecast Status</span>
+                        <span class="inspection-meta-val">{html.escape(eligibility_txt)}</span>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if st.button(
+            "View Historical Trends",
+            icon=":material/analytics:",
+            type="secondary",
+            use_container_width=True,
+            key="inspect_btn_trends",
+        ):
+            st.session_state["explorer_analytics_stations"] = [st_name]
+            st.session_state["analytics_sync_pending"] = True
+            st.toast(f"Selected {st_name} in Historical Trends below.")
+            st.rerun()
+
+        if st.button(
+            "View Forecast",
+            icon=":material/timeline:",
+            type="primary",
+            disabled=not is_eligible,
+            use_container_width=True,
+            key="inspect_btn_forecast",
+        ):
+            st.session_state["shared_selected_station"] = st_name
+            st.session_state["forecast_station_select"] = st_name
+            navigate_to("Forecast")
+
+        if not is_eligible:
+            st.caption(f"Forecast disabled: requires at least 10 records ({total_obs} recorded).")
+
+        if st.button(
+            "Explore Conservation Advisory",
+            icon=":material/eco:",
+            type="secondary",
+            use_container_width=True,
+            key="inspect_btn_advisory",
+        ):
+            st.session_state["shared_selected_station"] = st_name
+            st.session_state["ds_ai_station_selector"] = st_name
+            st.session_state["ds_selected_station_persist"] = st_name
+            navigate_to("Decision Support")
+    else:
+        pin_svg = svg_icon("map-pin", size=24, cls="ui-icon ui-icon-accent")
+        if filtered_stations.empty:
+            st.markdown(
+                f"""
+                <div class="inspection-panel inspection-empty-state">
+                    <div class="inspection-empty-icon">{pin_svg}</div>
+                    <h2 class="inspection-empty-title">No matching stations</h2>
+                    <p class="inspection-empty-desc">
+                        Reset active filters or choose another survey period to restore station markers.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f"""
+                <div class="inspection-panel inspection-empty-state">
+                    <div class="inspection-empty-icon">{pin_svg}</div>
+                    <h2 class="inspection-empty-title">Select a monitoring station</h2>
+                    <p class="inspection-empty-desc">
+                        Click a station marker on the map or pick a well above to inspect depth records and forecast eligibility.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+def _reset_explorer_filters(default_date_iso: str | None = None) -> None:
+    """Callback to reset all toolbar filters cleanly before widget instantiation."""
+    if default_date_iso:
+        st.session_state["map_selected_date_iso"] = default_date_iso
+    st.session_state["map_depth_filter_select"] = "All Depth Categories"
+    st.session_state["map_station_search_select"] = "All Stations"
+    st.session_state["map_basemap_select"] = "Street (OpenStreetMap)"
+    st.session_state["map_show_boundary"] = True
+    st.session_state["map_show_idw"] = True
+    st.session_state["map_reset_seq"] = int(st.session_state.get("map_reset_seq", 0)) + 1
 
 
 def render_groundwater_map_screen(df: pd.DataFrame) -> None:
-    """Render Screen 2: Groundwater Map GIS Dashboard."""
+    """Render the temporally consistent Groundwater Explorer GIS workbench with same-date IDW (p=2)."""
     active_theme = get_current_theme()
-    latest_st = get_latest_per_station(df)
 
-    # Check spatial coordinates validity across the monitoring network
-    valid_coord_mask = (
-        latest_st['latitude'].notna() & 
-        latest_st['longitude'].notna() & 
-        (latest_st['latitude'] != 0) & 
-        (latest_st['longitude'] != 0)
-    )
-    mapped_count = int(valid_coord_mask.sum())
-    total_stations = len(latest_st)
+    date_records = list_observation_dates(df)
+    if not date_records:
+        st.warning("No valid monitoring observation dates found in the dataset.")
+        return
 
-    # Depth categories count for the entire network
-    all_categories = latest_st['gw_level_mbgl'].apply(get_depth_tier_category)
-    n_shallow_all = int((all_categories == "Shallow").sum())
-    n_moderate_all = int((all_categories == "Moderate").sum())
-    n_deep_all = int((all_categories == "Deep").sum())
+    default_date_iso = select_default_observation_date(date_records)
+    date_iso_list = [r["date_iso"] for r in date_records]
+    date_display_map = {r["date_iso"]: r["display_label"] for r in date_records}
 
-    # 1. Welcome & Study Area Header Card
-    st.markdown("""
-    <div class="map-welcome-card">
-        <div class="map-welcome-eyebrow">GIS Spatial Layer · Purandar Taluka, Maharashtra</div>
-        <div class="map-welcome-title">Purandar Groundwater Telemetry Map</div>
-        <div class="map-welcome-desc">
-            Interactive geographical visualization of the 11 Central Ground Water Board (CGWB) in-situ monitoring stations 
-            distributed across <b>Purandar Taluka, Pune District, Maharashtra</b> (~2,936 km²). Each marker represents 
-            a discrete observation well color-coded by its latest recorded physical depth category.
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    pending_st = st.session_state.pop("_pending_map_station", None)
+    if pending_st:
+        st.session_state["map_station_search_select"] = pending_st
+        if pending_st != "All Stations":
+            st.session_state["shared_selected_station"] = pending_st
+    elif st.session_state.get("_screen_changed_on_render"):
+        shared_st = st.session_state.get("shared_selected_station")
+        if shared_st:
+            st.session_state["map_station_search_select"] = shared_st
 
-    # 2. Interactive Map Controls Toolbar
-    c_tier, c_search, c_reset = st.columns([1.6, 1.6, 0.8])
+    if st.session_state.get("map_selected_date_iso") not in date_iso_list:
+        st.session_state["map_selected_date_iso"] = default_date_iso
+    st.session_state.setdefault("map_depth_filter_select", "All Depth Categories")
+    st.session_state.setdefault("map_station_search_select", "All Stations")
+    st.session_state.setdefault("map_basemap_select", "Street (OpenStreetMap)")
+    st.session_state.setdefault("map_show_boundary", True)
+    st.session_state.setdefault("map_show_idw", True)
+    st.session_state.setdefault("map_reset_seq", 0)
 
-    depth_filter_options = [
-        "All Depth Categories", 
-        "Shallow (< 4 m MBGL)", 
-        "Moderate (4–8 m MBGL)", 
-        "Deep (> 8 m MBGL)"
-    ]
-
-    # Initialize session state for filters if not present or outdated
-    if "map_depth_filter_select" not in st.session_state or st.session_state["map_depth_filter_select"] not in depth_filter_options:
-        st.session_state["map_depth_filter_select"] = "All Depth Categories"
-    if "map_station_search_select" not in st.session_state:
-        st.session_state["map_station_search_select"] = "All Stations"
-
-    # Reset button handler
-    with c_reset:
-        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-        if st.button("Reset Filters", use_container_width=True, help="Clear active depth category and station search filters."):
-            st.session_state["map_depth_filter_select"] = "All Depth Categories"
-            st.session_state["map_station_search_select"] = "All Stations"
-            st.rerun()
-
-    with c_tier:
-        selected_tier = st.selectbox(
-            "Filter by Depth Category",
-            options=depth_filter_options,
-            key="map_depth_filter_select",
-            help="Filter map markers to display all stations or only stations within a specific physical depth category."
-        )
-
-    # Apply depth tier filtering using existing canonical classification logic
-    filtered_stations = latest_st.copy()
-    filter_category_map = {
-        "Shallow (< 4 m MBGL)": "Shallow",
-        "Moderate (4–8 m MBGL)": "Moderate",
-        "Deep (> 8 m MBGL)": "Deep",
-        "Shallow (< 4.0 m)": "Shallow",
-        "Moderate (4.0–8.0 m)": "Moderate",
-        "Deep (> 8.0 m)": "Deep"
-    }
-    target_category = filter_category_map.get(selected_tier)
-    if target_category:
-        filtered_stations = filtered_stations[
-            filtered_stations['gw_level_mbgl'].apply(get_depth_tier_category) == target_category
-        ]
-
-    # Station search options dynamically restricted to tier-filtered stations
-    station_options = ["All Stations"] + sorted(filtered_stations['station'].unique().tolist())
-
-    # Ensure current search select value is valid in options
-    current_search = st.session_state.get("map_station_search_select", "All Stations")
-    if current_search not in station_options:
-        current_search = "All Stations"
-        st.session_state["map_station_search_select"] = "All Stations"
-
-    with c_search:
-        selected_station_option = st.selectbox(
-            "Search / Select Monitoring Station",
-            options=station_options,
-            key="map_station_search_select",
-            help="Focus on an individual monitoring station to zoom directly and inspect its telemetry details."
-        )
-
-    # 3. Map Legend Toolbar
-    st.markdown("""
-    <div class="map-legend-bar" style="margin-bottom: 8px;">
-        <span class="map-legend-title">Depth Categories:</span>
-        <span class="badge-shallow" title="Shallow: MBGL < 4 m">● Shallow (&lt; 4 m MBGL)</span>
-        <span class="badge-moderate" title="Moderate: 4–8 m MBGL">● Moderate (4–8 m MBGL)</span>
-        <span class="badge-deep" title="Deep: MBGL > 8 m">● Deep (&gt; 8 m MBGL)</span>
-        <span style="color: var(--text-secondary); font-size: 0.78rem; margin-left: 8px;">
-            • Click any marker or select a station from the dropdown to view its telemetry details &nbsp;|&nbsp; ⟲ Reset View button on top-left of map
-        </span>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Check for invalid coordinates in filtered set (defensive handling)
-    valid_coords = filtered_stations[
-        filtered_stations['latitude'].notna() & 
-        filtered_stations['longitude'].notna() & 
-        (filtered_stations['latitude'] != 0) & 
-        (filtered_stations['longitude'] != 0)
-    ]
-    invalid_coords = filtered_stations[
-        filtered_stations['latitude'].isna() | 
-        filtered_stations['longitude'].isna() | 
-        (filtered_stations['latitude'] == 0) | 
-        (filtered_stations['longitude'] == 0)
-    ]
-    if len(invalid_coords) > 0:
-        st.warning(
-            f"**Spatial Data Quality Notice:** {len(invalid_coords)} station(s) "
-            f"({', '.join(invalid_coords['station'].tolist())}) have unrecorded or invalid coordinates "
-            f"and are excluded from map rendering to preserve spatial integrity. Their telemetry is listed in the table below."
-        )
-
-    # 4. Interactive Leaflet Map View (Prominent near top)
-    target_station_focus = None if selected_station_option == "All Stations" else selected_station_option
-    render_groundwater_map(
-        valid_coords, 
-        selected_station=target_station_focus, 
-        theme=active_theme
-    )
-
-    # Boundary notice
-    st.caption(
-        "*Geographical Boundary Note: Official Purandar Taluka administrative boundary GeoJSON is not available in the repository. "
-        "The map displays verified in-situ monitoring stations at their recorded coordinates without unvalidated boundary approximations.*"
-    )
-
-    # 5. Station Selection Details Panel
-    if selected_station_option != "All Stations":
-        st_row = latest_st[latest_st['station'] == selected_station_option].iloc[0]
-        depth_val = float(st_row['gw_level_mbgl'])
-        tier_label, tier_color, tier_badge = get_depth_tier(depth_val)
-        obs_date_str = st_row['date'].strftime('%d-%b-%Y')
-        lat_str = f"{st_row['latitude']:.4f}°N" if pd.notnull(st_row['latitude']) else "Unrecorded"
-        lon_str = f"{st_row['longitude']:.4f}°E" if pd.notnull(st_row['longitude']) else "Unrecorded"
-        
-        prev_depth = st_row.get('prev_gw_level_mbgl')
-        prev_date = st_row.get('prev_date')
-        change = st_row.get('depth_change_m')
-        days = st_row.get('days_elapsed')
-        
-        prev_depth_str = f"{prev_depth:.2f} m MBGL" if pd.notnull(prev_depth) else "—"
-        prev_date_str = prev_date.strftime('%d-%b-%Y') if pd.notnull(prev_date) else "—"
-        
-        is_zendewadi = (selected_station_option == 'Zendewadi')
-        flag = " (6.0-yr gap)" if is_zendewadi else ""
-        if pd.isna(change):
-            change_display = "— (Single historical record)"
-            narrative = f"Station <b>{selected_station_option}</b> has a single recorded historical sounding of {depth_val:.2f} m MBGL on {obs_date_str}. No prior survey is available in the dataset."
-        elif change > 0:
-            change_display = f"↑ +{change:.2f} m (Deeper){flag}"
-            narrative = f"The water table at <b>{selected_station_option}</b> was measured at <b>{depth_val:.2f} m MBGL</b> on <b>{obs_date_str}</b> ({tier_label}). Compared to the previous survey on {prev_date_str} ({prev_depth_str}), the water table deepened by <b>+{change:.2f} m</b> (water level fell)."
-        elif change < 0:
-            change_display = f"↓ {change:.2f} m (Shallower){flag}"
-            narrative = f"The water table at <b>{selected_station_option}</b> was measured at <b>{depth_val:.2f} m MBGL</b> on <b>{obs_date_str}</b> ({tier_label}). Compared to the previous survey on {prev_date_str} ({prev_depth_str}), the water table rose closer to the surface by <b>{abs(change):.2f} m</b> (water level ascended)."
-        else:
-            change_display = f"~ 0.00 m (Stable){flag}"
-            narrative = f"The water table at <b>{selected_station_option}</b> was measured at <b>{depth_val:.2f} m MBGL</b> on <b>{obs_date_str}</b> ({tier_label}), remaining approximately unchanged from the prior survey."
-
-        if pd.isna(days) or days is None:
-            elapsed_display = "—"
-        else:
-            days_int = int(days)
-            if is_zendewadi or days_int >= 2000:
-                elapsed_display = f"{days_int:,} days (6.0-yr gap)"
-                narrative += " <i>Note: Zendewadi's observed change spans a 2,206-day (6.0-year) observation gap (2016–2022) and must not be compared directly to seasonal 57-day intervals.</i>"
-            elif days_int > 365:
-                yrs = days_int / 365.25
-                elapsed_display = f"{days_int} days ({yrs:.1f}-yr gap)"
-            else:
-                elapsed_display = f"{days_int} days"
-
-        is_extrap = bool(st_row.get('is_rainfall_extrapolated', 0))
-        rain_status = "Extrapolated (Outside 4-Point Grid)" if is_extrap else "Within 4-Point IMD Grid"
-
-        st.markdown(f"""
-        <div class="map-station-detail-card">
-            <div class="map-station-header">
-                <div class="map-station-title-group">
-                    <span class="map-station-name">{selected_station_option}</span>
-                    <span class="map-station-coords">{lat_str}, {lon_str}</span>
-                </div>
-                <div>
-                    <span class="{tier_badge}">● {tier_label}</span>
-                </div>
-            </div>
-            <div class="map-station-grid">
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">Latest Measured Depth</span>
-                    <span class="map-station-metric-val">{depth_val:.2f} m MBGL</span>
-                    <span class="map-station-metric-sub">In-situ manual tape sounding</span>
-                </div>
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">Observation Date</span>
-                    <span class="map-station-metric-val">{obs_date_str}</span>
-                    <span class="map-station-metric-sub">Historical survey · Not live telemetry</span>
-                </div>
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">Observed Change</span>
-                    <span class="map-station-metric-val">{change_display}</span>
-                    <span class="map-station-metric-sub">vs. prior recorded observation</span>
-                </div>
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">Previous Survey Date</span>
-                    <span class="map-station-metric-val">{prev_date_str}</span>
-                    <span class="map-station-metric-sub">Elapsed time: {elapsed_display}</span>
-                </div>
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">Geographic Coordinates</span>
-                    <span class="map-station-metric-val" style="font-size: 1.05rem;">{lat_str}, {lon_str}</span>
-                    <span class="map-station-metric-sub">Purandar Taluka, Maharashtra</span>
-                </div>
-                <div class="map-station-metric">
-                    <span class="map-station-metric-label">IMD Rainfall Grid Status</span>
-                    <span class="map-station-metric-val" style="font-size: 0.95rem;">{rain_status}</span>
-                    <span class="map-station-metric-sub">Regional precipitation lookback alignment</span>
-                </div>
-            </div>
-            <div class="map-station-narrative">
-                {narrative}
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-    else:
-        st.markdown(f"""
-        <div class="map-all-summary-card">
-            <div class="map-all-summary-text">
-                <div class="map-all-summary-title">Network Overview · 11 Monitoring Stations</div>
-                <div class="map-all-summary-sub">
-                    Showing all 11 CGWB monitoring stations across Purandar Taluka (~2,936 km²). Select any station from the dropdown above or click a marker on the map to inspect its individual depth, observation date, and prior survey changes.
-                </div>
-            </div>
-            <div class="map-all-badges">
-                <span class="badge-shallow">● {n_shallow_all} Shallow (&lt; 4 m MBGL)</span>
-                <span class="badge-moderate">● {n_moderate_all} Moderate (4–8 m MBGL)</span>
-                <span class="badge-deep">● {n_deep_all} Deep (&gt; 8 m MBGL)</span>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # 6. Scientific Explanation & Spatial Scope Card
-    bulb_svg = svg_icon("bulb", size=18, cls="ui-icon ui-icon-accent")
-    st.markdown(f"""
-    <div class="map-spatial-explainer-card">
-        <div class="map-spatial-explainer-title">
-            {bulb_svg}
-            <span>Scientific Hydrogeology & Spatial Scope</span>
-        </div>
-        <div class="map-spatial-explainer-grid">
-            <div class="map-spatial-explainer-item">
-                <span class="map-spatial-explainer-heading">What Each Marker Represents</span>
-                <span class="map-spatial-explainer-body">
-                    Each colored dot marks a discrete in-situ monitoring station (borewell or open dugwell) surveyed historically by the Central Ground Water Board (CGWB) in Purandar Taluka. Markers indicate the station's latest recorded physical depth category.
-                </span>
-            </div>
-            <div class="map-spatial-explainer-item">
-                <span class="map-spatial-explainer-heading">Understanding MBGL (Metres Below Ground Level)</span>
-                <span class="map-spatial-explainer-body">
-                    Groundwater depth measures down from the ground surface. A <b>lower MBGL number</b> (e.g. 2.9 m) means water is <b>closer to the surface</b> (shallower/replenished). A <b>higher MBGL number</b> (e.g. 12.1 m) means water is <b>deep underground</b> (depleted/drawn down).
-                </span>
-            </div>
-            <div class="map-spatial-explainer-item">
-                <span class="map-spatial-explainer-heading">Why Discrete Points Instead of a Continuous Heatmap?</span>
-                <span class="map-spatial-explainer-body">
-                    Purandar Taluka covers ~2,936 km² with 11 monitoring stations (~1 station per 267 km²). In regional hard-rock terrain, groundwater distribution can be spatially heterogeneous across short distances due to localized sub-surface variations. Without dense, site-specific borehole lithological records and unmetered abstraction data, continuous spatial interpolation across sparse points is scientifically unreliable and would produce unsupported contours.
-                </span>
-            </div>
-            <div class="map-spatial-explainer-item">
-                <span class="map-spatial-explainer-heading">Spatial Generalization Status (LOSO-CV R² = 0.022)</span>
-                <span class="map-spatial-explainer-body">
-                    Rigorous spatial Leave-One-Station-Out cross-validation (LOSO-CV) demonstrates that predicting groundwater depths at unmonitored locations achieves an <b>R² of 0.022</b> (near-zero spatial generalizability). This empirical validation confirms that groundwater levels cannot be extrapolated reliably between sparse monitoring points in this hard-rock setting, justifying the decision to display discrete station observations only.
-                </span>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # 7. Station Telemetry Data Table
-    st.subheader(f"Monitoring Station Historical Data Table ({len(filtered_stations)} Stations)")
-    
+    # 1. Compact Header
+    year_min = int(df["year"].min())
+    year_max = int(df["year"].max())
+    n_rounds = len(date_records)
     st.markdown(
-        """
-        <div class="info-callout" style="border-left-color: var(--badge-moderate-border); margin-bottom: 12px;">
-            <b>Observation Dates & Recency Notice:</b>
-            The table below lists the <b>most recent recorded historical observation</b> for each of the 11 monitoring stations:
-            <ul style="margin: 4px 0 6px 18px; padding: 0;">
-                <li><b>7 stations</b> have observations recorded during the 2023 monitoring cycle (6 in May 2023, 1 in March 2023).</li>
-                <li><b>4 stations</b> reflect older survey years in this research dataset (Zendewadi: May 2022, Saswad: Aug 2006, Waghapur: Aug 1997, Walha: Jan 1997).</li>
-            </ul>
-            <span style="color: var(--callout-text-secondary); font-size: 0.83rem;">
-            <b>Non-Synoptic Warning:</b> Because soundings span 26 years (1997–2023) and multiple seasons, this table does <b>not</b> represent a single current regional water table. The arithmetic mean of these soundings (6.88 m MBGL) must not be interpreted as a current regional reading.
-            </span>
+        f"""
+        <div class="explorer-compact-header">
+            <div class="explorer-header-left">
+                <h1 class="explorer-page-title">Groundwater Explorer</h1>
+                <p class="explorer-page-subtitle">Temporally consistent groundwater depth snapshot and exploratory same-date IDW (p = 2) across Purandar, Maharashtra.</p>
+            </div>
+            <div class="explorer-archive-pill">Single-Date Spatial Snapshot · {year_min}–{year_max} ({n_rounds} dates)</div>
         </div>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
 
-    # Format table for display
-    display_df = pd.DataFrame()
-    display_df['Station Name'] = filtered_stations['station']
-    display_df['Observation Date'] = filtered_stations['date'].dt.strftime('%d-%b-%Y')
-    display_df['Water Depth (m MBGL)'] = filtered_stations['gw_level_mbgl'].apply(lambda x: f"{x:.2f}")
-    display_df['Project Depth Tier'] = filtered_stations['gw_level_mbgl'].apply(lambda x: get_depth_tier(x)[0])
-
-    def format_change(row) -> str:
-        diff = row.get('depth_change_m')
-        st_name = row.get('station', '')
-        if pd.isna(diff):
-            return "— (Single record)"
-        flag = " (6.0-yr gap)" if st_name == 'Zendewadi' else ""
-        if diff > 0:
-            return f"+{diff:.2f} m (Deeper){flag}"
-        elif diff < 0:
-            return f"{diff:.2f} m (Shallower){flag}"
-        else:
-            return f"0.00 m (Unchanged){flag}"
-
-    display_df['Observed Change'] = filtered_stations.apply(format_change, axis=1)
-
-    display_df['Previous Survey Date'] = filtered_stations['prev_date'].apply(
-        lambda x: x.strftime('%d-%b-%Y') if pd.notnull(x) else "—"
+    # 2. Single-Row Toolbar (Observation Date | Station | Depth Category | Layers | Reset)
+    c_date, c_station, c_depth, c_layers, c_reset = st.columns(
+        [1.55, 1.15, 1.12, 0.72, 0.72], gap="small"
     )
 
-    def format_elapsed(row) -> str:
-        days = row.get('days_elapsed')
-        st_name = row.get('station', '')
-        if pd.isna(days) or days is None:
-            return "—"
-        days_int = int(days)
-        if st_name == 'Zendewadi' or days_int >= 2000:
-            return f"{days_int:,} days (6.0-yr gap)"
-        elif days_int > 365:
-            yrs = days_int / 365.25
-            return f"{days_int} days ({yrs:.1f}-yr gap)"
-        else:
-            return f"{days_int} days"
+    with c_date:
+        selected_date_iso = st.selectbox(
+            "Observation Date",
+            options=date_iso_list,
+            format_func=lambda iso: date_display_map.get(iso, iso),
+            key="map_selected_date_iso",
+            filter_mode=None,
+            help="Select a single survey date. All IDW calculations use only stations measured on this exact date.",
+        )
 
-    display_df['Elapsed Days'] = filtered_stations.apply(format_elapsed, axis=1)
+    snapshot_df = build_date_station_snapshot(df, selected_date_iso)
+    cov_summary = compute_coverage_summary(snapshot_df, selected_date_iso)
+    selected_date_label = cov_summary["selected_date_label"]
 
-    display_df['Coordinates'] = filtered_stations.apply(
-        lambda r: f"{r['latitude']:.4f}°N, {r['longitude']:.4f}°E" if pd.notnull(r['latitude']) else "Unrecorded", axis=1
-    )
+    with c_station:
+        station_options = ["All Stations"] + (
+            sorted(snapshot_df["station"].unique().tolist()) if not snapshot_df.empty else []
+        )
+        if st.session_state.get("map_station_search_select") not in station_options:
+            st.session_state["map_station_search_select"] = "All Stations"
+        selected_station_option = st.selectbox(
+            "Station",
+            options=station_options,
+            key="map_station_search_select",
+            filter_mode=None,
+        )
+        if selected_station_option != "All Stations":
+            st.session_state["shared_selected_station"] = selected_station_option
 
-    display_df['Rainfall Status'] = filtered_stations['is_rainfall_extrapolated'].apply(
-        lambda x: "Extrapolated (Outside 4-Point Grid)" if x else "Within Grid Coverage"
-    )
+    with c_depth:
+        selected_depth_cat = st.selectbox(
+            "Depth Category",
+            options=_DEPTH_FILTER_OPTIONS,
+            key="map_depth_filter_select",
+            filter_mode=None,
+        )
 
-    col_config = {
-        "Station Name": st.column_config.TextColumn("Station Name", width="medium"),
-        "Observation Date": st.column_config.TextColumn("Observation Date", width="small"),
-        "Water Depth (m MBGL)": st.column_config.TextColumn("Water Depth (m MBGL)", width="small"),
-        "Project Depth Tier": st.column_config.TextColumn("Project Depth Tier", width="medium"),
-        "Observed Change": st.column_config.TextColumn("Observed Change", width="medium"),
-        "Previous Survey Date": st.column_config.TextColumn("Previous Survey Date", width="small"),
-        "Elapsed Days": st.column_config.TextColumn("Elapsed Days", width="medium"),
-        "Coordinates": st.column_config.TextColumn("Coordinates", width="medium"),
-        "Rainfall Status": st.column_config.TextColumn("Rainfall Status", width="small"),
-    }
-
-    st.dataframe(
-        display_df,
-        use_container_width=True,
-        hide_index=True,
-        column_config=col_config
-    )
-
-    st.caption("*Historical in-situ manual CGWB observations (1996–2023), not live monitoring. Negative depth values (if any) reflect artesian/overflow conditions. Reference categories (Shallow: < 4 m, Moderate: 4–8 m, Deep: > 8 m MBGL) are project-defined physical reference bands, not official CGWB administrative categories. Stations outside the four-point rainfall grid's spatial coverage require extrapolated rainfall estimates; grid coverage does not imply uniform or dense rain-gauge coverage.*")
-
-    # 8. Network Monitoring Snapshot & Research Findings (Collapsible Expander)
-    with st.expander("Network Monitoring Snapshot & Spatial Model Findings", expanded=False):
-        k1, k2, k3, k4 = st.columns(4)
-        with k1:
-            render_kpi_card(
-                label="Monitoring Network",
-                value=f"{total_stations} Stations",
-                caption="CGWB observation stations represented in historical dataset."
+    with c_layers:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        with st.popover("Layers", use_container_width=True):
+            basemap_label = st.selectbox(
+                "Basemap",
+                options=list(_BASEMAP_OPTIONS.keys()),
+                key="map_basemap_select",
+                filter_mode=None,
             )
-        with k2:
-            render_kpi_card(
-                label="Stations with Valid Coordinates",
-                value=f"{mapped_count} / {total_stations}",
-                caption="Recorded non-null station coordinates; validity does not establish positional accuracy."
+            basemap_key = _BASEMAP_OPTIONS.get(basemap_label, "street")
+            show_idw = st.checkbox(
+                "Exploratory IDW Surface (p = 2)",
+                key="map_show_idw",
+                help="Interpolates active observations on the selected date only, clipped to station convex hull and Purandar boundary.",
             )
-        with k3:
-            render_kpi_card(
-                label="Latest Recorded Depth Distribution",
-                value=f"{n_shallow_all}S · {n_moderate_all}M · {n_deep_all}D",
-                caption=f"Physical reference tiers (MBGL): {n_shallow_all} Shallow (< 4 m), {n_moderate_all} Moderate (4–8 m), {n_deep_all} Deep (> 8 m)."
+            show_boundary = st.checkbox(
+                "Purandar Taluka Boundary (ODbL 1.0)",
+                key="map_show_boundary",
+                help="Official Purandar Taluka ADM3 polygon (Local Government Directory / geoBoundaries, EPSG:4326).",
             )
-        with k4:
-            render_kpi_card(
-                label="Latest Observation Coverage",
-                value="1997–2023",
-                caption="7 stations observed in 2023; 4 stations reflect earlier historical rounds."
+
+    with c_reset:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        st.button(
+            "Reset",
+            icon=":material/restart_alt:",
+            use_container_width=True,
+            key="map_reset_filters_btn",
+            on_click=_reset_explorer_filters,
+            args=(default_date_iso,),
+        )
+
+    active_all_df = snapshot_df[snapshot_df["is_active"]].copy()
+    target_tier_cat = _DEPTH_FILTER_MAP.get(selected_depth_cat)
+    if target_tier_cat:
+        map_stations_df = snapshot_df[
+            (~snapshot_df["is_active"])
+            | (snapshot_df["gw_level_mbgl"].apply(get_depth_tier_category) == target_tier_cat)
+        ].copy()
+        active_for_idw = active_all_df[
+            active_all_df["gw_level_mbgl"].apply(get_depth_tier_category) == target_tier_cat
+        ].copy()
+    else:
+        map_stations_df = snapshot_df.copy()
+        active_for_idw = active_all_df.copy()
+
+    map_stations_df, invalid_coords = validate_station_coordinates(map_stations_df)
+    if len(invalid_coords) > 0:
+        bad_names = ", ".join(invalid_coords["station"].astype(str).tolist())
+        st.warning(
+            f"Excluded {len(invalid_coords)} record(s) with missing or out-of-region coordinates from map rendering: {bad_names}."
+        )
+
+    # 3. Six Compact Data Coverage & Transparency Cards Above Map
+    min_d_str = f"{cov_summary['min_depth_m']:.2f} m" if cov_summary["min_depth_m"] is not None else "—"
+    max_d_str = f"{cov_summary['max_depth_m']:.2f} m" if cov_summary["max_depth_m"] is not None else "—"
+    accent_main = "#123D46" if active_theme == "light" else "#58B9E8"
+    cov_cards = [
+        ("Selected Date", selected_date_label, accent_main),
+        ("Total Stations", f"{cov_summary['total_stations']}", accent_main),
+        ("Contributing Stations", f"{cov_summary['contributing_stations']}", "#13877F"),
+        ("Station Coverage", f"{cov_summary['coverage_pct']:.2f}%", "#13877F"),
+        ("Minimum Depth", min_d_str, "#D9A044"),
+        ("Maximum Depth", max_d_str, "#D75C5C"),
+    ]
+    cards_html = "".join(
+        f'<div class="explorer-cov-card" style="border-top: 3px solid {b_hex};">'
+        f'<span class="explorer-cov-lbl">{html.escape(lbl)}</span>'
+        f'<span class="explorer-cov-val">{html.escape(val)}</span>'
+        f"</div>"
+        for lbl, val, b_hex in cov_cards
+    )
+    st.markdown(f'<div class="explorer-coverage-grid">{cards_html}</div>', unsafe_allow_html=True)
+
+    # Compute IDW surface strictly on same-date active stations
+    boundary_gj = load_purandar_boundary_geojson() if show_boundary else None
+    idw_result = (
+        compute_idw_surface(
+            active_for_idw,
+            boundary_geojson=boundary_gj,
+            clip_to_boundary=bool(show_boundary),
+            power=2.0,
+        )
+        if show_idw
+        else {"available": False, "reason": "Exploratory IDW surface layer toggled off by user."}
+    )
+
+    # 4. Main Two-Column GIS Workspace (75% Interactive Map / 25% Station Inspection Panel)
+    col_map, col_panel = st.columns([3.0, 1.0], gap="medium")
+
+    with col_map:
+        tier_inline_txt = (
+            f"Shallow (< 4 m): {cov_summary['shallow']} · "
+            f"Moderate (4–8 m): {cov_summary['moderate']} · "
+            f"Deep (> 8 m): {cov_summary['deep']}"
+        )
+        st.markdown(
+            f"""
+            <div class="explorer-map-title-row">
+                <h3 class="explorer-map-title">Groundwater Depth Distribution — {html.escape(selected_date_label)}</h3>
+                <span class="explorer-tier-inline">{html.escape(tier_inline_txt)}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if show_idw and not idw_result.get("available"):
+            st.info(
+                f"Interpolated IDW surface omitted for {selected_date_label}: {idw_result.get('reason', 'Insufficient spatial coverage.')} Displaying station markers only."
             )
-        
-        st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-        render_spatial_model_status_expander()
+
+        filter_sig = f"date|{selected_date_iso}|{selected_depth_cat}"
+        selected_for_map = None if selected_station_option == "All Stations" else selected_station_option
+        map_event = render_groundwater_map(
+            filtered_stations=map_stations_df,
+            selected_station=selected_for_map,
+            theme=active_theme,
+            basemap=basemap_key,
+            show_boundary=show_boundary,
+            reset_seq=int(st.session_state.get("map_reset_seq", 0)),
+            filter_sig=filter_sig,
+            idw_overlay=idw_result,
+            selected_date_label=selected_date_label,
+        )
+        st.markdown(
+            f'<div class="explorer-methodology-note">{html.escape(IDW_METHODOLOGY_NOTE)}</div>',
+            unsafe_allow_html=True,
+        )
+
+        if isinstance(map_event, dict) and map_event.get("station"):
+            clicked_st = map_event["station"]
+            click_ts = map_event.get("ts")
+            if click_ts != st.session_state.get("last_map_click_ts") and clicked_st in station_options:
+                st.session_state["last_map_click_ts"] = click_ts
+                st.session_state["_pending_map_station"] = clicked_st
+                st.rerun()
+
+    with col_panel:
+        _render_station_inspection_panel(
+            filtered_stations=snapshot_df,
+            selected_station_option=selected_station_option,
+            full_df=df,
+            selected_date_label=selected_date_label,
+        )
+
+    # 5. Concise Expandable Scientific & Spatial Limitations ("Understanding this map")
+    with st.expander("Understanding this map", expanded=False):
+        st.markdown(
+            """
+            - **Temporal Consistency:** Every spatial map snapshot and IDW (p = 2) surface restricts inputs strictly to monitoring stations actually measured on the **single selected date**—older station records from prior years are displayed in grey and never combined or carried forward into the surface.
+            - **Spatial Generalization & Hull Clipping:** Leave-One-Station-Out validation confirmed near-zero out-of-sample spatial generalization (`LOSO-CV R² ≈ 0.022`) across sparse wells in heterogeneous Deccan basalt. Any IDW surface is clipped to the convex hull of active monitoring points (and Purandar Taluka boundary where enabled) and represents an exploratory visual estimate rather than an exact continuous aquifer model.
+            - **MBGL Interpretation:** Depth is measured in **Metres Below Ground Level (m bgl)**—higher values indicate water lying deeper below the ground surface. Depth magnitude alone does not classify a well as depleted, critical, or unsafe.
+            - **Project-Defined Depth Categories:** Shallow (`< 4 m`), Moderate (`4–8 m`), and Deep (`> 8 m MBGL`) are project visual reference bands, **not** official CGWB groundwater exploitation categories.
+            - **Data & Geographical Layer Sources:** Well soundings from CGWB; gridded rainfall lookbacks from IMD (`0.25° × 0.25°`); Purandar Taluka ADM3 polygon (`EPSG:4326`, `~1,098.8 km²`, 11/11 wells verified inside boundary, `does not establish sub-parcel positional accuracy`) from Local Government Directory (`lgdirectory.gov.in`) via geoBoundaries (`ODbL 1.0`). Basemaps: OpenStreetMap, OpenTopoMap (SRTM contours), Esri World Imagery, and CARTO.
+            """
+        )
+
+    # 6. Dedicated Groundwater Analytics Section (4 Plotly & Table Tabs)
+    focused_st = None if selected_station_option == "All Stations" else selected_station_option
+    filtered_names = (
+        sorted(active_for_idw["station"].unique().tolist())
+        if target_tier_cat
+        else None
+    )
+    render_groundwater_analytics_section(
+        df,
+        theme=active_theme,
+        focused_station=focused_st,
+        filtered_station_names=filtered_names,
+    )

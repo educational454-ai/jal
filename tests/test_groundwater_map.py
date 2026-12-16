@@ -145,7 +145,7 @@ def test_interpretation_directionality():
 
 
 def test_map_screen_scientific_terminology():
-    """Verify that updated scientific terminology is used in map screen and components."""
+    """Verify that updated scientific terminology is used in Groundwater Explorer and map components."""
     import inspect
     from screens import groundwater_map
     from components import map_view
@@ -153,18 +153,88 @@ def test_map_screen_scientific_terminology():
     screen_src = inspect.getsource(groundwater_map.render_groundwater_map_screen)
     map_view_src = inspect.getsource(map_view.render_groundwater_map)
 
-    # 1. Renamed KPI labels
-    assert 'label="Latest Recorded Depth Distribution"' in screen_src
-    assert 'label="Stations with Valid Coordinates"' in screen_src
-    assert 'label="Latest Observation Coverage"' in screen_src
+    # 1. Redesigned Explorer title and 4 compact summary KPIs
+    assert "Groundwater Explorer" in screen_src
+    assert "Total Stations" in screen_src
+    assert "Shallow (< 4 m)" in screen_src
+    assert "Moderate (4–8 m)" in screen_src
+    assert "Deep (> 8 m)" in screen_src
 
-    # 2. Positional accuracy qualification
-    assert "does not establish positional accuracy" in screen_src
+    # 2. Positional accuracy qualification & Understanding this map
+    assert "Understanding this map" in screen_src
+    assert "does not establish sub-parcel positional accuracy" in screen_src
 
     # 3. Rainfall grid spatial coverage wording
     assert "four-point rainfall grid" in map_view_src
     assert "spatial coverage" in map_view_src
     assert "Station within IMD grid bounding box" not in map_view_src
+
+
+def test_explorer_historical_period_and_filters():
+    """Verify historical survey period filtering (no carry-forward), depth filtering, and empty-filter handling."""
+    from screens.groundwater_map import (
+        compute_network_summary,
+        compute_observation_scope,
+        filter_explorer_stations,
+    )
+    from components.map_view import load_purandar_boundary_geojson
+    from screens.analytics import _prepare_station_records_df
+
+    df = load_data()
+
+    # Latest mode gives 11 stations (2 Shallow, 5 Moderate, 4 Deep)
+    latest_scope = compute_observation_scope(df, mode="Latest available per station")
+    assert len(latest_scope) == 11
+    summary_latest = compute_network_summary(latest_scope)
+    assert summary_latest == {"total": 11, "shallow": 2, "moderate": 5, "deep": 4}
+
+    # Historical survey period mode: ONLY stations actually observed in 2023 (7 stations, never carries Walha 1997 forward)
+    hist_2023 = compute_observation_scope(df, mode="Historical survey period", survey_year=2023)
+    assert len(hist_2023) == 7
+    assert (pd.to_datetime(hist_2023["date"]).dt.year == 2023).all()
+    assert "Walha" not in hist_2023["station"].tolist()
+
+    # Historical period with no records in empty edge case (1990)
+    hist_empty = compute_observation_scope(df, mode="Historical survey period", survey_year=1990)
+    assert hist_empty.empty
+    assert compute_network_summary(hist_empty) == {"total": 0, "shallow": 0, "moderate": 0, "deep": 0}
+
+    # Depth category + station search filtering including empty intersection
+    deep_only = filter_explorer_stations(latest_scope, depth_category="Deep (> 8 m MBGL)")
+    assert len(deep_only) == 4
+    empty_match = filter_explorer_stations(
+        latest_scope,
+        depth_category="Shallow (< 4 m MBGL)",
+        station_search=deep_only.iloc[0]["station"],
+    )
+    assert empty_match.empty
+
+    # Purandar ADM3 geojson loaded & strict coordinate validation (rejects out-of-region Gujarat coords)
+    from components.map_view import validate_station_coordinates
+    gj = load_purandar_boundary_geojson()
+    assert gj is not None and gj.get("type") == "FeatureCollection"
+    assert len(gj.get("features", [])) == 1
+    first_pt = gj["features"][0]["geometry"]["coordinates"][0][0]
+    assert 73.2 <= first_pt[0] <= 75.0 and 17.5 <= first_pt[1] <= 19.2
+
+    valid_real, invalid_real = validate_station_coordinates(latest_scope)
+    assert len(valid_real) == 11 and invalid_real.empty
+
+    out_of_region = pd.DataFrame({
+        "station": ["Jejuri_Valid", "Jhalod_Gujarat_Outlier", "Missing_Lat"],
+        "latitude": [18.2681, 23.1000, None],
+        "longitude": [74.1708, 74.1500, 74.1000],
+    })
+    v_test, inv_test = validate_station_coordinates(out_of_region)
+    assert v_test["station"].tolist() == ["Jejuri_Valid"]
+    assert set(inv_test["station"].tolist()) == {"Jhalod_Gujarat_Outlier", "Missing_Lat"}
+
+    # Station records preparation & CSV serialization
+    rec_df = _prepare_station_records_df(df, scope_mode="Full historical record", station_filter=["Jejuri"])
+    assert len(rec_df) == 101
+    assert "Elapsed Days" in rec_df.columns
+    csv_bytes = rec_df.to_csv(index=False).encode("utf-8")
+    assert len(csv_bytes) > 100
 
 
 def test_spatial_model_status_expander_wording():
@@ -193,5 +263,117 @@ def test_filter_labels_contrast_css():
     theme_src = inspect.getsource(apply_theme)
     assert 'div[data-testid="stSelectbox"] label' in theme_src
     assert "{palette['text_primary']}" in theme_src
+
+
+def test_same_date_idw_consistency_and_coverage():
+    """Verify date-consistent station snapshots, 10 May 2023 expected counts, and clipped IDW output."""
+    from components.map_view import load_purandar_boundary_geojson
+    from services.spatial_idw import (
+        build_date_station_snapshot,
+        check_non_collinear_stations,
+        compute_coverage_summary,
+        compute_idw_surface,
+        evaluate_idw_at_point,
+        list_observation_dates,
+        select_default_observation_date,
+    )
+
+    df = load_data()
+    dates = list_observation_dates(df)
+    assert len(dates) == 104
+    # Strictly descending chronological order
+    assert all(dates[i]["date_dt"] >= dates[i + 1]["date_dt"] for i in range(len(dates) - 1))
+
+    # Default selects most recent date with >=3 non-collinear locations (dynamically 2023-05-10)
+    default_iso = select_default_observation_date(dates)
+    assert default_iso == "2023-05-10"
+
+    snapshot = build_date_station_snapshot(df, "2023-05-10")
+    assert len(snapshot) == 11
+    cov = compute_coverage_summary(snapshot, "2023-05-10")
+    assert cov["total_stations"] == 11
+    assert cov["contributing_stations"] == 6
+    assert cov["coverage_pct"] == 54.55
+    assert cov["min_depth_m"] == 5.06
+    assert cov["max_depth_m"] == 10.66
+
+    active = snapshot[snapshot["is_active"]].set_index("station")["gw_level_mbgl"].to_dict()
+    expected = {
+        "Jejuri": 8.48,
+        "Kamatwadi-Walha": 8.34,
+        "Narayanpur": 6.83,
+        "Pimpri (Kh) Malvasti": 5.06,
+        "Sakurde": 7.08,
+        "Zendewadi-1": 10.66,
+    }
+    assert active == expected
+
+    inactive = snapshot[~snapshot["is_active"]]
+    assert len(inactive) == 5
+    assert inactive["gw_level_mbgl"].isna().all()
+    assert (inactive["availability_status"] == "No observation available for the selected date.").all()
+
+    # Clipped IDW surface (p=2) reproduces exact observed depth at station coordinates (zero-distance)
+    gj = load_purandar_boundary_geojson()
+    idw_res = compute_idw_surface(snapshot[snapshot["is_active"]], boundary_geojson=gj, clip_to_boundary=True, power=2.0)
+    assert idw_res["available"] is True
+    assert idw_res["contributing_count"] == 6
+    assert idw_res["clipped_to_taluka"] is True
+    assert idw_res["vmin"] == 5.06
+    assert idw_res["vmax"] == 10.66
+    assert idw_res["image_data_url"].startswith("data:image/png;base64,")
+
+    active_df = snapshot[snapshot["is_active"]]
+    for _, row in active_df.iterrows():
+        est = evaluate_idw_at_point(active_df, float(row["latitude"]), float(row["longitude"]), power=2.0)
+        assert abs(est - float(row["gw_level_mbgl"])) < 1e-6
+
+
+def test_idw_edge_cases_collinear_duplicates_and_bounds():
+    """Verify <3 stations, collinear stations, and duplicate coordinates are handled safely without extrapolation."""
+    from services.spatial_idw import (
+        build_date_station_snapshot,
+        check_non_collinear_stations,
+        compute_idw_surface,
+        evaluate_idw_at_point,
+    )
+
+    df = load_data()
+
+    # Date with < 3 observations (2016-01-05 has 2 stations) omits IDW cleanly
+    snap_few = build_date_station_snapshot(df, "2016-01-05")
+    res_few = compute_idw_surface(snap_few[snap_few["is_active"]], power=2.0)
+    assert res_few["available"] is False
+
+    # Collinear synthetic stations rejected
+    collinear_df = pd.DataFrame({
+        "station": ["A", "B", "C"],
+        "latitude": [18.20, 18.25, 18.30],
+        "longitude": [74.10, 74.10, 74.10],
+        "gw_level_mbgl": [4.0, 5.0, 6.0],
+    })
+    suitable_c, _, _ = check_non_collinear_stations(collinear_df)
+    assert suitable_c is False
+    assert compute_idw_surface(collinear_df)["available"] is False
+
+    # Duplicate coordinates merged safely while rejecting < 3 distinct points
+    dup_df = pd.DataFrame({
+        "station": ["A1", "A2", "B"],
+        "latitude": [18.20, 18.20, 18.30],
+        "longitude": [74.10, 74.10, 74.20],
+        "gw_level_mbgl": [4.0, 6.0, 8.0],
+    })
+    suitable_d, _, uniq_d = check_non_collinear_stations(dup_df)
+    assert suitable_d is False
+    assert len(uniq_d) == 2
+
+    # Zero-distance at duplicate coordinate with >=3 distinct points averages clean values without NaN
+    dup_tri = pd.DataFrame({
+        "station": ["A1", "A2", "B", "C"],
+        "latitude": [18.20, 18.20, 18.30, 18.18],
+        "longitude": [74.10, 74.10, 74.20, 74.25],
+        "gw_level_mbgl": [4.0, 6.0, 8.0, 10.0],
+    })
+    assert abs(evaluate_idw_at_point(dup_tri, 18.20, 74.10) - 5.0) < 1e-6
 
 

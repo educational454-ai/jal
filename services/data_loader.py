@@ -377,3 +377,11 @@ def get_intervention_plan(mbgl: float | None) -> dict:
                 ("Conduct In-Situ Measurement", "Perform in-situ manual sounder or acoustic probe measurement to establish current water table depth before formulating watershed interventions.")
             ]
         }
+
+
+def get_eligible_forecast_stations(df: pd.DataFrame, min_obs: int = 10) -> list[str]:
+    """Return sorted monitoring station names meeting the minimum observation threshold."""
+    if df is None or df.empty or "station" not in df.columns:
+        return []
+    counts = df.groupby("station").size()
+    return sorted(counts[counts >= min_obs].index.tolist())

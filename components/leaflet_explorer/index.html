@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: transparent;
+  }
+  #map-wrap {
+    position: relative;
+    width: 100%;
+    height: 580px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #DCE6E2;
+    background: #F4F7F6;
+  }
+  #map-wrap.dark-mode {
+    border-color: #23414B;
+    background: #0B2029;
+  }
+  #map-wrap.pseudo-fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 99999 !important;
+    border-radius: 0 !important;
+  }
+  #map {
+    width: 100%;
+    height: 100%;
+  }
+  .dark-mode .leaflet-tile-pane.invert-osm {
+    filter: brightness(0.75) invert(1) contrast(2.2) hue-rotate(200deg) saturate(0.35) brightness(0.92);
+  }
+  /* Popups & Tooltips */
+  .leaflet-popup-content-wrapper {
+    border-radius: 10px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    box-shadow: 0 6px 22px rgba(18, 61, 70, 0.22) !important;
+  }
+  .dark-mode .leaflet-popup-content-wrapper,
+  .dark-mode .leaflet-popup-tip {
+    background: #102A35 !important;
+    color: #EAF6F7 !important;
+    border: 1px solid #23414B !important;
+  }
+  .leaflet-popup-content {
+    margin: 12px 14px !important;
+    font-size: 12.5px !important;
+    line-height: 1.45 !important;
+  }
+  .popup-card { min-width: 230px; max-width: 285px; }
+  .popup-eyebrow {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #647579;
+    margin-bottom: 2px;
+  }
+  .dark-mode .popup-eyebrow,
+  .dark-mode .popup-lbl,
+  .dark-mode .popup-footer {
+    color: #A5BEC5;
+  }
+  .popup-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #DCE6E2;
+  }
+  .dark-mode .popup-title { border-bottom-color: #23414B; }
+  .popup-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 3px;
+    font-size: 12px;
+  }
+  .popup-lbl { color: #55686D; }
+  .popup-val { font-weight: 600; text-align: right; }
+  .popup-tier-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .popup-interpretation {
+    margin-top: 6px;
+    padding: 6px 8px;
+    background: rgba(19, 135, 127, 0.08);
+    border-left: 3px solid #13877F;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.38;
+  }
+  .popup-alert {
+    margin-top: 6px;
+    padding: 5px 7px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    line-height: 1.35;
+    display: flex;
+    gap: 5px;
+    align-items: flex-start;
+  }
+  .alert-warn { background: #FDF6ED; border-left: 3px solid #D9A044; color: #8C5B17; }
+  .alert-succ { background: #D8EEE8; border-left: 3px solid #13877F; color: #123D46; }
+  .dark-mode .alert-warn { background: rgba(217, 160, 68, 0.16); color: #FDE68A; }
+  .dark-mode .alert-succ { background: rgba(19, 135, 127, 0.18); color: #A7F3D0; }
+  .popup-footer {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed #DCE6E2;
+    font-size: 10px;
+    color: #7A8C91;
+    font-style: italic;
+  }
+  .dark-mode .popup-footer { border-top-color: #23414B; }
+  .station-map-tooltip {
+    background: #FFFFFF !important;
+    color: #1E2D33 !important;
+    border: 1px solid #DCE6E2 !important;
+    border-radius: 6px !important;
+    font-size: 11.5px !important;
+    padding: 4px 8px !important;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.14) !important;
+  }
+  .dark-mode .station-map-tooltip {
+    background: #102A35 !important;
+    color: #EAF6F7 !important;
+    border-color: #23414B !important;
+  }
+  /* Custom Toolbar Buttons Inside Leaflet */
+  .leaflet-control-custom a {
+    background-color: #FFFFFF !important;
+    color: #1E2D33 !important;
+    width: 30px !important;
+    height: 30px !important;
+    line-height: 30px !important;
+    text-align: center !important;
+    font-size: 15px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    text-decoration: none !important;
+  }
+  .dark-mode .leaflet-control-custom a {
+    background-color: #102A35 !important;
+    color: #EAF6F7 !important;
+    border-color: #23414B !important;
+  }
+  .leaflet-control-custom a:hover {
+    background-color: #F0F5F2 !important;
+  }
+  .dark-mode .leaflet-control-custom a:hover {
+    background-color: #163745 !important;
+  }
+  /* Floating Compact Map Legend */
+  .map-legend-box {
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #DCE6E2;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 11px;
+    color: #1E2D33;
+    box-shadow: 0 2px 10px rgba(18, 61, 70, 0.12);
+    line-height: 1.45;
+  }
+  .dark-mode .map-legend-box {
+    background: rgba(16, 42, 53, 0.94);
+    border-color: #23414B;
+    color: #EAF6F7;
+  }
+  .legend-title {
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+    color: #55686D;
+  }
+  .dark-mode .legend-title { color: #A5BEC5; }
+  .legend-ramp-bar {
+    height: 10px;
+    width: 170px;
+    border-radius: 5px;
+    background: linear-gradient(to right, #13877F 0%, #5CA88A 35%, #D9A044 65%, #D75C5C 100%);
+    border: 1px solid rgba(18, 61, 70, 0.18);
+    margin: 4px 0 3px 0;
+  }
+  .legend-ramp-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #55686D;
+    margin-bottom: 4px;
+    gap: 6px;
+  }
+  .dark-mode .legend-ramp-labels { color: #A5BEC5; }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .legend-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-block;
+  }
+  .legend-ring-recent {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px solid #123D46;
+    display: inline-block;
+  }
+  .dark-mode .legend-ring-recent { border-color: #35D0C1; }
+  .legend-ring-older {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px dashed #D9A044;
+    display: inline-block;
+  }
+  .legend-divider {
+    height: 1px;
+    background: #DCE6E2;
+    margin: 4px 0;
+  }
+  .dark-mode .legend-divider { background: #23414B; }
+</style>
+</head>
+<body>
+<div id="map-wrap">
+  <div id="map"></div>
+</div>
+<script>
+  let map = null;
+  let activeTileLayer = null;
+  let stationLayerGroup = null;
+  let boundaryLayer = null;
+  let idwImageLayer = null;
+  let idwClipLayer = null;
+  let legendControl = null;
+  let legendDiv = null;
+  let allNetworkBounds = null;
+  let currentFilterSig = null;
+  let lastResetSeq = -1;
+  let currentBasemapKey = null;
+
+  function sendMsg(type, payload) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, payload || {}), "*");
+  }
+
+  function initMapIfNeeded() {
+    if (map) return;
+    map = L.map("map", {
+      zoomControl: true,
+      scrollWheelZoom: true
+    }).setView([18.28, 74.12], 11);
+
+    stationLayerGroup = L.layerGroup().addTo(map);
+    L.control.scale({ metric: true, imperial: false, position: "bottomleft" }).addTo(map);
+
+    // Reset Extent control
+    const ResetControl = L.Control.extend({
+      options: { position: "topleft" },
+      onAdd: function() {
+        const div = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-custom");
+        div.innerHTML = '<a href="#" role="button" title="Reset Map Extent" aria-label="Reset Map Extent">&#8634;</a>';
+        div.onclick = function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          fitCurrentExtent();
+        };
+        return div;
+      }
+    });
+    map.addControl(new ResetControl());
+
+    // Fullscreen toggle control
+    const FullscreenControl = L.Control.extend({
+      options: { position: "topleft" },
+      onAdd: function() {
+        const div = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-custom");
+        div.innerHTML = '<a href="#" role="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">&#9974;</a>';
+        div.onclick = function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const wrap = document.getElementById("map-wrap");
+          if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => wrap.classList.remove("pseudo-fullscreen"));
+          } else if (wrap.requestFullscreen) {
+            wrap.requestFullscreen().catch(() => {
+              wrap.classList.toggle("pseudo-fullscreen");
+              setTimeout(() => map.invalidateSize(), 150);
+            });
+          } else {
+            wrap.classList.toggle("pseudo-fullscreen");
+            setTimeout(() => map.invalidateSize(), 150);
+          }
+          setTimeout(() => map.invalidateSize(), 200);
+        };
+        return div;
+      }
+    });
+    map.addControl(new FullscreenControl());
+
+    // Compact continuous depth + station availability legend
+    legendControl = L.control({ position: "bottomright" });
+    legendControl.onAdd = function() {
+      legendDiv = L.DomUtil.create("div", "map-legend-box");
+      updateLegendHtml(null, []);
+      L.DomEvent.disableClickPropagation(legendDiv);
+      return legendDiv;
+    };
+    legendControl.addTo(map);
+  }
+
+  function updateLegendHtml(idwOverlay, stations) {
+    if (!legendDiv) return;
+    let vmin = null;
+    let vmax = null;
+    if (idwOverlay && idwOverlay.available) {
+      vmin = Number(idwOverlay.vmin);
+      vmax = Number(idwOverlay.vmax);
+    } else if (stations && stations.length > 0) {
+      const vals = stations.filter(s => s.is_active && s.depth !== null).map(s => Number(s.depth));
+      if (vals.length > 0) {
+        vmin = Math.min(...vals);
+        vmax = Math.max(...vals);
+      }
+    }
+    const leftLbl = vmin !== null ? (vmin.toFixed(2) + " m (Shallower)") : "Shallower";
+    const rightLbl = vmax !== null ? (vmax.toFixed(2) + " m (Deeper)") : "Deeper";
+
+    legendDiv.innerHTML = `
+      <div class="legend-title">Groundwater Depth (m bgl)</div>
+      <div class="legend-ramp-bar"></div>
+      <div class="legend-ramp-labels"><span>${leftLbl}</span><span>${rightLbl}</span></div>
+      <div class="legend-divider"></div>
+      <div class="legend-title">Monitoring Stations</div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#13877F;"></span><span>Active: Shallow (&lt; 4 m)</span></div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#D9A044;"></span><span>Active: Moderate (4–8 m)</span></div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#D75C5C;"></span><span>Active: Deep (&gt; 8 m)</span></div>
+      <div class="legend-row"><span class="legend-swatch" style="background:#8E9EA4; opacity:0.85;"></span><span>Unavailable on selected date</span></div>
+    `;
+  }
+
+  function applyBasemap(basemapKey, theme) {
+    const isDark = theme === "dark";
+    const key = basemapKey + "::" + theme;
+    if (currentBasemapKey === key && activeTileLayer) return;
+    currentBasemapKey = key;
+
+    if (activeTileLayer) {
+      map.removeLayer(activeTileLayer);
+    }
+
+    const tilePane = map.getPane("tilePane");
+    if (tilePane) {
+      tilePane.classList.remove("invert-osm");
+    }
+
+    let url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+    let attr = "&copy; OpenStreetMap contributors";
+    let maxZ = 18;
+
+    if (basemapKey === "terrain") {
+      url = "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png";
+      attr = "Map data: &copy; OpenStreetMap contributors, SRTM | Style: &copy; OpenTopoMap (CC-BY-SA)";
+      maxZ = 17;
+    } else if (basemapKey === "satellite") {
+      url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+      attr = "Tiles &copy; Esri &mdash; Esri, Maxar, Earthstar Geographics";
+      maxZ = 18;
+    } else if (basemapKey === "minimal") {
+      url = isDark
+        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+      attr = "&copy; OpenStreetMap contributors &copy; CARTO";
+      maxZ = 19;
+    } else if (isDark) {
+      if (tilePane) tilePane.classList.add("invert-osm");
+    }
+
+    activeTileLayer = L.tileLayer(url, { maxZoom: maxZ, attribution: attr }).addTo(map);
+  }
+
+  function fitCurrentExtent() {
+    if (!map) return;
+    const stationLayers = [];
+    if (stationLayerGroup) {
+      stationLayerGroup.eachLayer(function(l) { stationLayers.push(l); });
+    }
+    if (stationLayers.length > 0) {
+      const grp = L.featureGroup(stationLayers);
+      const b = grp.getBounds();
+      if (b.isValid()) {
+        map.fitBounds(b, { padding: [44, 44], maxZoom: 12 });
+        return;
+      }
+    }
+    if (boundaryLayer && map.hasLayer(boundaryLayer)) {
+      const b = boundaryLayer.getBounds();
+      if (b.isValid()) {
+        map.fitBounds(b, { padding: [36, 36], maxZoom: 12 });
+      }
+    }
+  }
+
+  function renderMap(args) {
+    initMapIfNeeded();
+    const wrap = document.getElementById("map-wrap");
+    const theme = args.theme || "light";
+    wrap.classList.toggle("dark-mode", theme === "dark");
+
+    applyBasemap(args.basemap || "street", theme);
+
+    // Clear previous IDW raster & convex hull clip outline
+    if (idwImageLayer) {
+      map.removeLayer(idwImageLayer);
+      idwImageLayer = null;
+    }
+    if (idwClipLayer) {
+      map.removeLayer(idwClipLayer);
+      idwClipLayer = null;
+    }
+
+    // Verified Purandar boundary GeoJSON layer
+    if (boundaryLayer) {
+      map.removeLayer(boundaryLayer);
+      boundaryLayer = null;
+    }
+    if (args.show_boundary && args.boundary_geojson) {
+      const bColor = theme === "dark" ? "#35D0C1" : "#123D46";
+      boundaryLayer = L.geoJSON(args.boundary_geojson, {
+        style: {
+          color: bColor,
+          weight: 2.2,
+          dashArray: "6 5",
+          fillColor: "#13877F",
+          fillOpacity: 0.03
+        }
+      }).bindTooltip("Purandar Taluka Administrative Boundary (LGD / geoBoundaries, ODbL 1.0)", {
+        sticky: true,
+        className: "station-map-tooltip"
+      }).addTo(map);
+      boundaryLayer.bringToBack();
+    }
+
+    // Same-date IDW (p=2) surface clipped to active station convex hull + boundary
+    const idwOverlay = args.idw_overlay || null;
+    if (idwOverlay && idwOverlay.available && idwOverlay.image_data_url && idwOverlay.image_bounds) {
+      idwImageLayer = L.imageOverlay(idwOverlay.image_data_url, idwOverlay.image_bounds, {
+        opacity: 0.68,
+        interactive: false
+      }).addTo(map);
+      if (idwOverlay.clip_geojson) {
+        idwClipLayer = L.geoJSON(idwOverlay.clip_geojson, {
+          interactive: false,
+          style: {
+            color: theme === "dark" ? "#EAF6F7" : "#123D46",
+            weight: 1.3,
+            dashArray: "4 4",
+            fill: false,
+            opacity: 0.6
+          }
+        }).addTo(map);
+      }
+      if (boundaryLayer) boundaryLayer.bringToFront();
+    }
+
+    // Clear and rebuild markers (all 11 stations: Active + Unavailable)
+    stationLayerGroup.clearLayers();
+    const stations = args.stations || [];
+    const selectedName = args.selected_station || null;
+    let selectedMarker = null;
+
+    updateLegendHtml(idwOverlay, stations);
+
+    stations.forEach(function(st) {
+      const isSelected = Boolean(selectedName && st.name === selectedName);
+      const isActive = Boolean(st.is_active);
+      const haloColor = isSelected ? (theme === "dark" ? "#35D0C1" : "#123D46") : "#8E9EA4";
+
+      if (isSelected) {
+        L.circleMarker([st.lat, st.lon], {
+          radius: 15.5,
+          fill: false,
+          color: haloColor,
+          weight: 2.6,
+          opacity: 0.94,
+          interactive: false
+        }).addTo(stationLayerGroup);
+      }
+
+      const markerStroke = isSelected
+        ? (theme === "dark" ? "#EAF6F7" : "#123D46")
+        : (isActive ? (theme === "dark" ? "#0B2029" : "#FFFFFF") : (theme === "dark" ? "#4B616A" : "#DCE6E2"));
+
+      const fillCol = isActive ? (st.marker_color || st.color) : "#8E9EA4";
+      const baseRadius = isSelected ? 10.5 : (isActive ? 8.5 : 6.8);
+
+      const marker = L.circleMarker([st.lat, st.lon], {
+        radius: baseRadius,
+        fillColor: fillCol,
+        color: markerStroke,
+        weight: isSelected ? 3.0 : (isActive ? 2.2 : 1.5),
+        opacity: isActive ? 1.0 : 0.8,
+        fillOpacity: isActive ? 0.94 : 0.62
+      }).addTo(stationLayerGroup);
+
+      const tooltipText = isActive
+        ? ("<b>" + st.name + "</b><br>" + Number(st.depth).toFixed(2) + " m bgl · " + st.date)
+        : ("<b>" + st.name + "</b><br>No observation available for the selected date.");
+
+      marker.bindTooltip(
+        tooltipText,
+        { className: "station-map-tooltip", direction: "top", offset: [0, -10] }
+      );
+
+      marker.on("mouseover", function() {
+        if (!isSelected) this.setRadius(isActive ? 10.2 : 8.2);
+      });
+      marker.on("mouseout", function() {
+        if (!isSelected) this.setRadius(isActive ? 8.5 : 6.8);
+      });
+
+      const depthValHtml = isActive ? `<b>${Number(st.depth).toFixed(2)} m</b> bgl` : "Unavailable (—)";
+      const popupContent = isActive
+        ? `
+          <div class="popup-card">
+            <div class="popup-eyebrow">Active Station · ${st.date}</div>
+            <div class="popup-title">${st.name}</div>
+            <div class="popup-row"><span class="popup-lbl">Coordinates:</span><span class="popup-val">${Number(st.lat).toFixed(4)}°N, ${Number(st.lon).toFixed(4)}°E</span></div>
+            <div class="popup-row"><span class="popup-lbl">Observation Date:</span><span class="popup-val">${st.date}</span></div>
+            <div class="popup-row"><span class="popup-lbl">Observed Depth:</span><span class="popup-val">${depthValHtml}</span></div>
+            <div class="popup-row"><span class="popup-lbl">Status:</span><span class="popup-val">${st.availability_status}</span></div>
+            <div class="popup-row"><span class="popup-lbl">Depth Tier:</span><span class="popup-tier-tag" style="color:${st.marker_color}; background:${st.marker_color}1D;">${st.status}</span></div>
+            <div class="popup-row"><span class="popup-lbl">Previous Survey:</span><span class="popup-val">${st.prev_depth} (${st.prev_date})</span></div>
+            <div class="popup-row"><span class="popup-lbl">Observed Change:</span><span class="popup-val">${st.change}</span></div>
+            <div class="popup-interpretation">${st.interpretation}</div>
+            ${st.extrap_notice}
+            <div class="popup-footer">Discrete manual observation; contributes to same-date IDW.</div>
+          </div>
+        `
+        : `
+          <div class="popup-card">
+            <div class="popup-eyebrow">Unavailable on ${st.date}</div>
+            <div class="popup-title">${st.name}</div>
+            <div class="popup-row"><span class="popup-lbl">Coordinates:</span><span class="popup-val">${Number(st.lat).toFixed(4)}°N, ${Number(st.lon).toFixed(4)}°E</span></div>
+            <div class="popup-row"><span class="popup-lbl">Selected Date:</span><span class="popup-val">${st.date}</span></div>
+            <div class="popup-row"><span class="popup-lbl">Observed Depth:</span><span class="popup-val">—</span></div>
+            <div class="popup-interpretation"><b>Data Status:</b> No observation available for the selected date. Excluded from IDW interpolation.</div>
+            <div class="popup-footer">Not forward-filled from earlier years.</div>
+          </div>
+        `;
+      marker.bindPopup(popupContent, { maxWidth: 295 });
+
+      marker.on("click", function() {
+        sendMsg("streamlit:setComponentValue", {
+          value: { station: st.name, ts: Date.now() }
+        });
+      });
+
+      if (isSelected) {
+        selectedMarker = marker;
+      }
+    });
+
+    const filterSig = args.filter_sig || "";
+    const resetSeq = args.reset_seq || 0;
+    const shouldFit = (currentFilterSig === null) || (filterSig !== currentFilterSig) || (resetSeq !== lastResetSeq);
+    currentFilterSig = filterSig;
+    lastResetSeq = resetSeq;
+
+    if (shouldFit) {
+      setTimeout(function() {
+        map.invalidateSize();
+        fitCurrentExtent();
+      }, 120);
+    } else {
+      setTimeout(function() { map.invalidateSize(); }, 80);
+    }
+
+    if (selectedMarker) {
+      setTimeout(function() {
+        selectedMarker.openPopup();
+      }, 140);
+    }
+  }
+
+  window.addEventListener("message", function(event) {
+    if (event.data && event.data.type === "streamlit:render") {
+      renderMap(event.data.args || {});
+    }
+  });
+
+  sendMsg("streamlit:componentReady", { apiVersion: 1 });
+  sendMsg("streamlit:setFrameHeight", { height: 590 });
+</script>
+</body>
+</html>

@@ -87,14 +87,14 @@ def render_latest_stations_table(latest_per_station: pd.DataFrame) -> None:
 
     # Observation recency and interval context note
     st.caption(
-        "**Observation Recency & Interval Context:** 7 monitoring stations have telemetry observations recorded in the 2023 cycle (6 through May 2023, 1 through March 2023). "
+        "**Observation Recency & Interval Context:** 7 monitoring stations have historical observations recorded in the 2023 cycle (6 through May 2023, 1 through March 2023). "
         "4 stations have older latest observations in this research dataset (Zendewadi: May 2022, Saswad: Aug 2006, Waghapur: Aug 1997, Walha: Jan 1997). "
         "Absence of recent observations reflects the temporal period of record in the dataset, not physical well operational status. "
         "Note: Zendewadi's observed change (+0.67 m) spans a 2,206-day (6.0-year) gap (2016–2022) and must not be compared directly to 57-day seasonal intervals."
     )
 
     # Secondary technical information enclosed in a collapsed detail expander
-    with st.expander("Telemetry Technical Details & Extrapolation Status"):
+    with st.expander("Monitoring Record Technical Details & Extrapolation Status"):
         tech_df = display_df[['Station Name', 'Observation Date', 'Previous Survey Date']].copy()
         tech_df['Season'] = latest_per_station['season_tag'].values
         

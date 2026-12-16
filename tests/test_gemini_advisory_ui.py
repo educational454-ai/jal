@@ -358,13 +358,14 @@ def test_source_attribution_and_disclaimers(data_and_models):
     assert det["data_type"] == "project_defined_heuristic_reference_tier"
     assert "not official cgwb or gsda" in det["attribution_note"].lower()
 
-    # 3. Decision support screen file text check for explicit disclaimers
+    # 3. Decision support screen file text check for simplified disclaimers & source indicators
     with open("screens/decision_support.py", "r", encoding="utf-8") as fp:
         screen_code = fp.read().lower()
 
-    assert "project-defined heuristic baseline active" in screen_code
-    assert "project-defined heuristic note" in screen_code
-    assert "not official government guidance" in screen_code or "not official cgwb/gsda guidance" in screen_code
+    assert "rule-based" in screen_code
+    assert "ai-assisted" in screen_code
+    assert "mandatory_field_verification_statement" in screen_code
+    assert "download advisory pdf" in screen_code
 
 
 # =====================================================================

@@ -1,0 +1,264 @@
+{
+  "generated_date_utc": "2026-12-12",
+  "sources": {
+    "worldcover": {
+      "dataset": "ESA WorldCover 2021 v200 (10 m)",
+      "provider": "ESA / Microsoft Planetary Computer STAC + TiTiler",
+      "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/esa-worldcover",
+      "item": "ESA_WorldCover_10m_2021_v200_N18E072",
+      "resolution": "10 m pixel at exact coordinates + 3x3 neighborhood (~110 m span at +/- 0.0005 deg)"
+    },
+    "terrain_and_soil": {
+      "terrain": "SRTM / 90m\u2013990m DEM Terrain Metrics (data/v2/purandar_station_static_profiles.csv)",
+      "soil": "ISRIC SoilGrids v2.0 (250 m gridded estimates across 0\u201330, 30\u2013100, 100\u2013200 cm)"
+    },
+    "wris_audit": {
+      "endpoint": "https://indiawris.gov.in/Dataset/Ground Water Level",
+      "post_cutoff_window_checked": "2023-05-11 to 2026-12-12",
+      "post_cutoff_purandar_records_found": 0,
+      "note": "Official CGWB well metadata retrieved through 2023-05-10; no newer public Purandar measurements available in India-WRIS API after 2023-05-10."
+    }
+  },
+  "stations": {
+    "Jejuri": {
+      "latitude": 18.26805556,
+      "longitude": 74.17083333,
+      "worldcover_center_code": 30,
+      "worldcover_center_label": "Grassland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 4,
+        "Grassland": 4,
+        "Bare / sparse vegetation": 1
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "181605074101501",
+        "wris_station_name": "Jejuri",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 8.9,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.2681,
+        "wris_longitude": 74.1708,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 8.48
+      }
+    },
+    "Kamatwadi-Walha": {
+      "latitude": 18.16472222,
+      "longitude": 74.16861111,
+      "worldcover_center_code": 10,
+      "worldcover_center_label": "Tree cover",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 4,
+        "Built-up": 3,
+        "Tree cover": 2
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "180953074100701",
+        "wris_station_name": "Kamatwadi-Walha",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 16.0,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.1647,
+        "wris_longitude": 74.1686,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 8.34
+      }
+    },
+    "Narayanpur": {
+      "latitude": 18.30277778,
+      "longitude": 73.975,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 6,
+        "Built-up": 3
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "181810073583001",
+        "wris_station_name": "Narayanpur",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 8.72,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.3028,
+        "wris_longitude": 73.975,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 6.83
+      }
+    },
+    "Pangre Sailar Basti": {
+      "latitude": 18.25138889,
+      "longitude": 74.08333333,
+      "worldcover_center_code": 20,
+      "worldcover_center_label": "Shrubland",
+      "worldcover_neighborhood_counts": {
+        "Grassland": 3,
+        "Tree cover": 1,
+        "Shrubland": 5
+      },
+      "worldcover_dominant_110m": "Shrubland",
+      "wris_metadata": {
+        "wris_station_code": "181505074050001",
+        "wris_station_name": "Pangre Sailar Basti",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 8.5,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.2514,
+        "wris_longitude": 74.0833,
+        "latest_wris_date": "2023-03-14T10:00:00",
+        "latest_wris_val": 4.23
+      }
+    },
+    "Pimpri (Kh) Malvasti": {
+      "latitude": 18.11111111,
+      "longitude": 74.20277778,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 8,
+        "Tree cover": 1
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "180640074121001",
+        "wris_station_name": "Pimpri (Kh) Malvasti",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 7.97,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.1111,
+        "wris_longitude": 74.2028,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 5.06
+      }
+    },
+    "Sakurde": {
+      "latitude": 18.28333333,
+      "longitude": 74.11666667,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 7,
+        "Grassland": 1,
+        "Built-up": 1
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "181700074070001",
+        "wris_station_name": "Sakurde",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 9.6,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.2833,
+        "wris_longitude": 74.1167,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 7.08
+      }
+    },
+    "Saswad": {
+      "latitude": 18.35694444,
+      "longitude": 74.02361111,
+      "worldcover_center_code": 30,
+      "worldcover_center_label": "Grassland",
+      "worldcover_neighborhood_counts": {
+        "Grassland": 9
+      },
+      "worldcover_dominant_110m": "Grassland",
+      "wris_metadata": null
+    },
+    "Waghapur": {
+      "latitude": 18.39444444,
+      "longitude": 74.1225,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Built-up": 1,
+        "Cropland": 5,
+        "Tree cover": 3
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": null
+    },
+    "Walha": {
+      "latitude": 18.19166667,
+      "longitude": 74.15,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 9
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": null
+    },
+    "Zendewadi": {
+      "latitude": 18.41388889,
+      "longitude": 74.01666667,
+      "worldcover_center_code": 10,
+      "worldcover_center_label": "Tree cover",
+      "worldcover_neighborhood_counts": {
+        "Tree cover": 4,
+        "Cropland": 5
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": null
+    },
+    "Zendewadi-1": {
+      "latitude": 18.41527778,
+      "longitude": 74.01805556,
+      "worldcover_center_code": 40,
+      "worldcover_center_label": "Cropland",
+      "worldcover_neighborhood_counts": {
+        "Cropland": 7,
+        "Tree cover": 2
+      },
+      "worldcover_dominant_110m": "Cropland",
+      "wris_metadata": {
+        "wris_station_code": "182455074010501",
+        "wris_station_name": "Zendewadi-1",
+        "wris_tehsil": "PURANDHAR",
+        "wris_major_basin": null,
+        "wris_tributary": null,
+        "wris_acquisition_mode": "Manual",
+        "wris_station_status": "Active",
+        "wris_well_type": "Dug Well",
+        "wris_well_depth_m": 15.0,
+        "wris_aquifer_type": "Unconfined",
+        "wris_latitude": 18.4153,
+        "wris_longitude": 74.0181,
+        "latest_wris_date": "2023-05-10T10:00:00",
+        "latest_wris_val": 10.66
+      }
+    }
+  }
+}

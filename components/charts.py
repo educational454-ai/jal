@@ -527,3 +527,435 @@ def render_seasonal_comparison_chart(yearly_summary: pd.DataFrame, theme: str = 
         "*Pre-Monsoon (May) vs Post-Monsoon (November) annual mean water table depths across strictly matched station-year observations (n=137 pairs, 1996–2022). "
         "The shaded band depicts net seasonal water-table elevation gain following monsoon infiltration.*"
     )
+
+
+_PLOTLY_CONFIG = {
+    "displayModeBar": True,
+    "displaylogo": False,
+    "responsive": True,
+    "modeBarButtonsToRemove": ["lasso2d", "select2d"],
+    "toImageButtonOptions": {
+        "format": "png",
+        "filename": "bhujaldrishti_groundwater_chart",
+        "scale": 2,
+    },
+}
+
+
+def _plotly_layout_base(fig, palette: dict, theme: str, height: int = 450) -> None:
+    """Apply consistent Light/Dark Aqua theme layout to interactive Plotly figures."""
+    grid_col = "#23414B" if theme == "dark" else "#E2EBE7"
+    fig.update_layout(
+        autosize=True,
+        height=height,
+        margin=dict(l=85, r=30, t=88, b=70),
+        paper_bgcolor=palette["bg_surface"],
+        plot_bgcolor=palette["bg_surface"],
+        hovermode="closest",
+        font=dict(
+            family="Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+            color=palette["text_primary"],
+            size=12,
+        ),
+        hoverlabel=dict(
+            bgcolor=palette["bg_surface"],
+            bordercolor=palette["border"],
+            font=dict(color=palette["text_primary"], size=12),
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.01,
+            xanchor="left",
+            x=0.0,
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(color=palette["text_primary"], size=11.5),
+        ),
+        xaxis=dict(
+            showgrid=True,
+            gridcolor=grid_col,
+            linecolor=palette["border"],
+            tickfont=dict(color=palette["text_secondary"], size=11),
+            title_font=dict(color=palette["text_primary"], size=12.5),
+            title_standoff=15,
+            automargin=True,
+        ),
+        yaxis=dict(
+            showgrid=True,
+            gridcolor=grid_col,
+            linecolor=palette["border"],
+            tickfont=dict(color=palette["text_secondary"], size=11),
+            title_font=dict(color=palette["text_primary"], size=12.5),
+            title_standoff=15,
+            automargin=True,
+        ),
+    )
+
+
+def render_plotly_historical_trends(
+    df: pd.DataFrame,
+    selected_stations: list[str] | None = None,
+    show_regional_mean: bool = True,
+    show_regional_range: bool = True,
+    theme: str = "light",
+) -> None:
+    """Render interactive Plotly multi-station groundwater time-series with inverted MBGL axis."""
+    import plotly.graph_objects as go
+
+    palette = get_theme_palette(theme)
+    plot_df = df.dropna(subset=["date", "gw_level_mbgl"]).copy()
+    plot_df["date"] = pd.to_datetime(plot_df["date"])
+    plot_df = plot_df.sort_values("date")
+
+    if plot_df.empty:
+        return
+
+    agg_dates = (
+        plot_df.groupby("date")["gw_level_mbgl"]
+        .agg(mean="mean", min="min", max="max", count="count")
+        .reset_index()
+        .sort_values("date")
+    )
+
+    fig = go.Figure()
+
+    if show_regional_range and not agg_dates.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=agg_dates["date"],
+                y=agg_dates["max"],
+                mode="lines",
+                line=dict(width=0),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=agg_dates["date"],
+                y=agg_dates["min"],
+                mode="lines",
+                line=dict(width=0),
+                fill="tonexty",
+                fillcolor="rgba(19, 135, 127, 0.14)" if theme == "light" else "rgba(53, 208, 193, 0.14)",
+                name="Regional Min–Max Range",
+                customdata=agg_dates[["min", "max", "count"]],
+                hovertemplate=(
+                    "<b>Regional Spread · %{x|%d %b %Y}</b><br>"
+                    "Shallowest: %{customdata[0]:.2f} m MBGL<br>"
+                    "Deepest: %{customdata[1]:.2f} m MBGL<br>"
+                    "Reporting stations: %{customdata[2]}<extra></extra>"
+                ),
+            )
+        )
+
+    if show_regional_mean and not agg_dates.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=agg_dates["date"],
+                y=agg_dates["mean"],
+                mode="lines+markers",
+                name="Regional Survey Mean",
+                line=dict(color=palette["blue_accent"], width=2.2),
+                marker=dict(size=5, color=palette["blue_accent"]),
+                customdata=agg_dates[["count"]],
+                hovertemplate=(
+                    "<b>Station scope: Regional Survey Mean</b><br>"
+                    "Date: %{x|%d %b %Y}<br>"
+                    "Mean depth: %{y:.2f} m MBGL<br>"
+                    "Reporting stations: %{customdata[0]} (varies by date)<extra></extra>"
+                ),
+            )
+        )
+
+    station_palette = [
+        "#13877F",
+        "#D9A044",
+        "#D75C5C",
+        "#2563EB",
+        "#7C3AED",
+        "#059669",
+        "#EA580C",
+        "#0284C7",
+    ]
+    for idx, st_name in enumerate(selected_stations or []):
+        st_df = plot_df[plot_df["station"] == st_name].sort_values("date")
+        if st_df.empty:
+            continue
+        col_hex = station_palette[idx % len(station_palette)]
+        fig.add_trace(
+            go.Scatter(
+                x=st_df["date"],
+                y=st_df["gw_level_mbgl"],
+                mode="lines+markers",
+                name=st_name,
+                line=dict(color=col_hex, width=2.3),
+                marker=dict(
+                    size=6.5,
+                    color=col_hex,
+                    line=dict(width=1.2, color=palette["bg_surface"]),
+                ),
+                hovertemplate=(
+                    f"<b>Station: {st_name}</b><br>"
+                    "Observation date: %{x|%d %b %Y}<br>"
+                    "Depth: %{y:.2f} m MBGL<extra></extra>"
+                ),
+            )
+        )
+
+    # Non-overlapping threshold lines represented cleanly in legend
+    x_span = [plot_df["date"].min(), plot_df["date"].max()]
+    fig.add_trace(
+        go.Scatter(
+            x=x_span,
+            y=[4.0, 4.0],
+            mode="lines",
+            name="Shallow threshold (4.0 m)",
+            line=dict(color="#13877F", width=1.4, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x_span,
+            y=[8.0, 8.0],
+            mode="lines",
+            name="Deep threshold (8.0 m)",
+            line=dict(color="#D75C5C", width=1.4, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+
+    _plotly_layout_base(fig, palette, theme, height=450)
+    fig.update_yaxes(
+        autorange="reversed",
+        title_text="Groundwater depth (m MBGL)",
+        title_standoff=15,
+        automargin=True,
+    )
+    fig.update_xaxes(
+        title_text="Observation year",
+        title_standoff=15,
+        automargin=True,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme=None, config=_PLOTLY_CONFIG)
+
+
+def render_plotly_seasonal_recovery(yearly_summary: pd.DataFrame, theme: str = "light") -> None:
+    """Render interactive Plotly May (Pre-Monsoon) vs November (Post-Monsoon) chart."""
+    import plotly.graph_objects as go
+
+    palette = get_theme_palette(theme)
+    ys = yearly_summary.sort_values("year").copy()
+    ys["rise_m"] = ys["may_mean"] - ys["nov_mean"]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=ys["year"],
+            y=ys["may_mean"],
+            mode="lines+markers",
+            name="Pre-Monsoon (May Mean)",
+            line=dict(color="#D9A044", width=2.4),
+            marker=dict(size=6.5, color="#D9A044"),
+            customdata=ys[["n_pairs", "rise_m"]],
+            hovertemplate=(
+                "<b>Pre-Monsoon · May %{x}</b><br>"
+                "Mean depth: %{y:.2f} m MBGL<br>"
+                "Matched station-years: %{customdata[0]}<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=ys["year"],
+            y=ys["nov_mean"],
+            mode="lines+markers",
+            name="Post-Monsoon (Nov Mean)",
+            fill="tonexty",
+            fillcolor="rgba(19, 135, 127, 0.16)" if theme == "light" else "rgba(53, 208, 193, 0.16)",
+            line=dict(color="#13877F" if theme == "light" else "#35D0C1", width=2.4),
+            marker=dict(size=6.5, symbol="square", color="#13877F" if theme == "light" else "#35D0C1"),
+            customdata=ys[["n_pairs", "rise_m"]],
+            hovertemplate=(
+                "<b>Post-Monsoon · Nov %{x}</b><br>"
+                "Mean depth: %{y:.2f} m MBGL<br>"
+                "Mean seasonal rise: %{customdata[1]:+.2f} m<br>"
+                "Matched station-years: %{customdata[0]}<extra></extra>"
+            ),
+        )
+    )
+
+    x_span = [int(ys["year"].min()), int(ys["year"].max())]
+    fig.add_trace(
+        go.Scatter(
+            x=x_span,
+            y=[4.0, 4.0],
+            mode="lines",
+            name="Shallow threshold (4.0 m)",
+            line=dict(color="#13877F", width=1.3, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x_span,
+            y=[8.0, 8.0],
+            mode="lines",
+            name="Deep threshold (8.0 m)",
+            line=dict(color="#D75C5C", width=1.3, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+
+    _plotly_layout_base(fig, palette, theme, height=450)
+    fig.update_yaxes(
+        autorange="reversed",
+        title_text="Groundwater depth (m MBGL)",
+        title_standoff=15,
+        automargin=True,
+    )
+    fig.update_xaxes(
+        title_text="Observation year",
+        title_standoff=15,
+        automargin=True,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme=None, config=_PLOTLY_CONFIG)
+
+
+def render_plotly_rainfall_groundwater(
+    df: pd.DataFrame,
+    window_col: str = "rain_365d",
+    theme: str = "light",
+) -> None:
+    """Render interactive Plotly dual-axis antecedent rainfall vs inverted groundwater depth chart."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    palette = get_theme_palette(theme)
+    window_labels = {
+        "rain_30d": "Preceding 30-Day Rainfall (mm)",
+        "rain_90d": "Preceding 90-Day Rainfall (mm)",
+        "rain_180d": "Preceding 180-Day Rainfall (mm)",
+        "rain_365d": "Preceding 365-Day Rainfall (mm)",
+    }
+    actual_col = window_col if window_col in df.columns else "rain_365d"
+    label_text = window_labels.get(actual_col, "Preceding Rainfall (mm)")
+
+    annual = (
+        df.groupby("year")
+        .agg(
+            mean_mbgl=("gw_level_mbgl", "mean"),
+            mean_rain=(actual_col, "mean"),
+            n_obs=("gw_level_mbgl", "count"),
+        )
+        .reset_index()
+        .sort_values("year")
+    )
+
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_trace(
+        go.Bar(
+            x=annual["year"],
+            y=annual["mean_rain"],
+            name=label_text,
+            marker_color="rgba(19, 135, 127, 0.45)" if theme == "light" else "rgba(53, 208, 193, 0.42)",
+            marker_line_color="#13877F" if theme == "light" else "#35D0C1",
+            marker_line_width=1,
+            customdata=annual[["n_obs"]],
+            hovertemplate=(
+                "<b>Observation year: %{x}</b><br>"
+                f"{label_text}: " + "%{y:.1f} mm<br>"
+                "Observations: %{customdata[0]}<extra></extra>"
+            ),
+        ),
+        secondary_y=False,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=annual["year"],
+            y=annual["mean_mbgl"],
+            name="Mean Depth (m MBGL)",
+            mode="lines+markers",
+            line=dict(color=palette["blue_accent"], width=2.4),
+            marker=dict(size=6.5, color=palette["blue_accent"]),
+            customdata=annual[["n_obs"]],
+            hovertemplate=(
+                "<b>Observation year: %{x}</b><br>"
+                "Mean depth: %{y:.2f} m MBGL<br>"
+                "Observations: %{customdata[0]}<extra></extra>"
+            ),
+        ),
+        secondary_y=True,
+    )
+
+    _plotly_layout_base(fig, palette, theme, height=450)
+    grid_col = "#23414B" if theme == "dark" else "#E2EBE7"
+    fig.update_yaxes(
+        title_text=label_text,
+        secondary_y=False,
+        showgrid=True,
+        gridcolor=grid_col,
+        title_standoff=15,
+        automargin=True,
+        tickfont=dict(color=palette["text_secondary"], size=11),
+    )
+    fig.update_yaxes(
+        title_text="Groundwater depth (m MBGL)",
+        secondary_y=True,
+        autorange="reversed",
+        showgrid=False,
+        title_standoff=15,
+        automargin=True,
+        tickfont=dict(color=palette["blue_accent"], size=11),
+    )
+    fig.update_xaxes(
+        title_text="Observation year",
+        title_standoff=15,
+        automargin=True,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme=None, config=_PLOTLY_CONFIG)
+
+
+def render_plotly_annual_rainfall(df: pd.DataFrame, theme: str = "light") -> None:
+    """Render compact interactive Plotly 365-day antecedent rainfall bar chart."""
+    import plotly.graph_objects as go
+
+    palette = get_theme_palette(theme)
+    annual_rain = df.groupby("year")["rain_365d"].mean().reset_index().sort_values("year")
+    long_term_mean = float(annual_rain["rain_365d"].mean())
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=annual_rain["year"],
+            y=annual_rain["rain_365d"],
+            name="Mean Preceding 365d Rainfall (mm)",
+            marker_color=palette["teal_accent"],
+            opacity=0.82,
+            hovertemplate="<b>Observation year: %{x}</b><br>Mean 365d Rain: %{y:.1f} mm<extra></extra>",
+        )
+    )
+    x_span = [int(annual_rain["year"].min()), int(annual_rain["year"].max())]
+    fig.add_trace(
+        go.Scatter(
+            x=x_span,
+            y=[long_term_mean, long_term_mean],
+            mode="lines",
+            name=f"Long-term Mean ({long_term_mean:.0f} mm)",
+            line=dict(color=palette["text_secondary"], width=1.6, dash="dash"),
+            hoverinfo="skip",
+        )
+    )
+    _plotly_layout_base(fig, palette, theme, height=340)
+    fig.update_yaxes(
+        title_text="Antecedent 365-day rainfall (mm)",
+        title_standoff=15,
+        automargin=True,
+    )
+    fig.update_xaxes(
+        title_text="Observation year",
+        title_standoff=15,
+        automargin=True,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme=None, config=_PLOTLY_CONFIG)

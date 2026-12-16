@@ -1,0 +1,218 @@
+{
+  "images": [
+    {
+      "id": "hero_purandar",
+      "local_path": "assets/images/hero_purandar_landscape.jpg",
+      "title": "Scenery from Kanifnath Temple of Purandar Fort, Pune, Maharashtra, India",
+      "source_organization": "Wikimedia Commons",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Scenery_from_kanifnath_Temple_of_purandar_fort.jpg",
+      "creator": "Aryan Prajapati 18",
+      "license": "CC0 1.0 Universal (Public Domain Dedication)",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Purandar hills and agricultural valley, Pune District · Photo: Aryan Prajapati 18 (CC0)"
+    },
+    {
+      "id": "fact_global_aquifers",
+      "local_path": "assets/images/fact_global_aquifers_nasa.jpg",
+      "title": "Trends in Groundwater Storage from NASA GRACE Mission (2003–2013) — PIA19685",
+      "source_organization": "NASA / Jet Propulsion Laboratory (JPL-Caltech)",
+      "original_url": "https://images.nasa.gov/details/PIA19685",
+      "creator": "NASA/JPL-Caltech / UC Irvine (Richey et al., 2015)",
+      "license": "Public Domain (U.S. Federal Government Work)",
+      "license_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "Global groundwater storage trends (2003–2013) · NASA/JPL-Caltech GRACE (Public Domain)"
+    },
+    {
+      "id": "fact_india_irrigation",
+      "local_path": "assets/images/fact_india_irrigation_well.jpg",
+      "title": "Borewell pump and irrigation pipes in agricultural fields, India",
+      "source_organization": "Wikimedia Commons / WELL Labs",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Borewell_pump_and_irrigation_pipes_in_a_Raichur,_India_agricultural_fields_growing_cotton.jpg",
+      "creator": "Vraj Acharya, WELL Labs",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Agricultural borewell irrigation · Vraj Acharya, WELL Labs (CC BY-SA 4.0)"
+    },
+    {
+      "id": "fact_india_grace",
+      "local_path": "assets/images/fact_india_grace_nasa.png",
+      "title": "Trend in Groundwater Storage in India, 2003–2014 (cm/year)",
+      "source_organization": "NASA Earth Observatory",
+      "original_url": "https://science.nasa.gov/earth/earth-observatory/groundwater-gains-in-india-91008/",
+      "creator": "NASA Earth Observatory (GRACE Mission Data)",
+      "license": "Public Domain (U.S. Federal Government Work)",
+      "license_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "India groundwater storage trends (2003–2014) · NASA Earth Observatory (Public Domain)"
+    },
+    {
+      "id": "fact_deccan_basalt",
+      "local_path": "assets/images/fact_deccan_basalt.jpg",
+      "title": "Uppermost Cretaceous Deccan Traps Flood Basalts (GeoDIL #13)",
+      "source_organization": "Wikimedia Commons / GeoDIL",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Deccan_Traps,_Ranipur_(GeoDIL_number_-_13).jpg",
+      "creator": "Joseph H. Hartman",
+      "license": "CC0 1.0 Universal (Public Domain Dedication)",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Deccan Traps flood basalt formation · Joseph H. Hartman, GeoDIL (CC0)"
+    },
+    {
+      "id": "sdg_06",
+      "local_path": "assets/sdg/sdg_06.png",
+      "title": "UN Sustainable Development Goal 6 Icon — Clean Water and Sanitation",
+      "source_organization": "United Nations",
+      "original_url": "https://www.un.org/sustainabledevelopment/news/communications-material/",
+      "creator": "United Nations Department of Global Communications",
+      "license": "UN SDG Guidelines (Informational / Non-Endorsement Use)",
+      "license_url": "https://www.un.org/sustainabledevelopment/wp-content/uploads/2023/09/E_SDG_Guidelines_Sep20238.pdf",
+      "attribution": "Official UN SDG 6 Icon · United Nations"
+    },
+    {
+      "id": "sdg_13",
+      "local_path": "assets/sdg/sdg_13.png",
+      "title": "UN Sustainable Development Goal 13 Icon — Climate Action",
+      "source_organization": "United Nations",
+      "original_url": "https://www.un.org/sustainabledevelopment/news/communications-material/",
+      "creator": "United Nations Department of Global Communications",
+      "license": "UN SDG Guidelines (Informational / Non-Endorsement Use)",
+      "license_url": "https://www.un.org/sustainabledevelopment/wp-content/uploads/2023/09/E_SDG_Guidelines_Sep20238.pdf",
+      "attribution": "Official UN SDG 13 Icon · United Nations"
+    },
+    {
+      "id": "sdg_02",
+      "local_path": "assets/sdg/sdg_02.png",
+      "title": "UN Sustainable Development Goal 2 Icon — Zero Hunger",
+      "source_organization": "United Nations",
+      "original_url": "https://www.un.org/sustainabledevelopment/news/communications-material/",
+      "creator": "United Nations Department of Global Communications",
+      "license": "UN SDG Guidelines (Informational / Non-Endorsement Use)",
+      "license_url": "https://www.un.org/sustainabledevelopment/wp-content/uploads/2023/09/E_SDG_Guidelines_Sep20238.pdf",
+      "attribution": "Official UN SDG 2 Icon · United Nations"
+    },
+    {
+      "id": "advisory_check_dam",
+      "local_path": "assets/images/advisory_check_dam.jpg",
+      "title": "Soil check dam built on Nangole forest land, Sangli District, Maharashtra",
+      "source_organization": "Wikimedia Commons",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Soil_check_dam_built_on_Nangole_forest_land_Sangli_District,_Maharashtra.jpg",
+      "creator": "अंकुश नारायणकर",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Soil check dam example (Maharashtra) · अंकुश नारायणकर (CC BY-SA 4.0)"
+    },
+    {
+      "id": "advisory_contour_trench",
+      "local_path": "assets/images/advisory_contour_trench.jpg",
+      "title": "Contour trenchline in Maharashtra, India",
+      "source_organization": "Wikimedia Commons",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Contour_trenchline_in_India,_Maharashtra.JPG",
+      "creator": "Pix 12",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "attribution": "Contour trenchline example (Maharashtra) · Pix 12 (CC BY-SA 4.0)"
+    },
+    {
+      "id": "advisory_drip_irrigation",
+      "local_path": "assets/images/advisory_drip_irrigation.jpg",
+      "title": "Drip irrigation in agricultural fields, Chinawal, Maharashtra",
+      "source_organization": "Wikimedia Commons",
+      "original_url": "https://commons.wikimedia.org/wiki/File:Banana_Drip_Irrigation_At_Chinawal.jpg",
+      "creator": "ABHIJEET",
+      "license": "CC BY-SA 3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "attribution": "Drip irrigation example (Maharashtra) · ABHIJEET (CC BY-SA 3.0)"
+    }
+  ],
+  "facts": [
+    {
+      "id": "maharashtra_drought_districts",
+      "topic": "Maharashtra Drought Impact",
+      "headline_stat": "33 of Maharashtra's 36 districts declared drought-affected",
+      "explanation": "Deficient and erratic monsoon rainfall placed 33 out of Maharashtra's 36 districts under drought-affected status and relief coverage, hitting farming families directly. Moving from reactive relief toward anticipating groundwater shifts helps local authorities guide timely action.",
+      "learn_more": "With growing population, rising agricultural demand, and unpredictable monsoons, efficient water resource management is a shared responsibility across generations. Starting in Purandar Taluka, BhujalDrishti AI combines environmental data, predictive modelling, spatial analysis, and evidence-grounded recommendations to support sustainable groundwater management.",
+      "source_organization": "State Drought Relief Context & GSDA Maharashtra",
+      "publication_year": "2026",
+      "publication_title": "Groundwater Surveys and Development Agency (GSDA), Government of Maharashtra",
+      "publication_url": "https://gsda.maharashtra.gov.in/",
+      "geographic_scope": "Maharashtra (33 of 36 districts)",
+      "image_id": "fact_india_irrigation"
+    },
+    {
+      "id": "india_drought_extent",
+      "topic": "National Drought Extent",
+      "headline_stat": "Approximately 45.6% of India experiencing drought conditions",
+      "explanation": "According to India Drought Monitor assessments, roughly 45.6% of India has experienced abnormally dry to drought conditions (D0+). Planning water management for today's farmers and future generations requires proactive forecasting before scarcity intensifies.",
+      "learn_more": "While we cannot control when or how much it rains, integrating IMD rainfall records, climate reanalysis, and CGWB groundwater depth observations enables water authorities to anticipate unusual groundwater conditions and manage existing supplies more responsibly.",
+      "source_organization": "India Drought Monitor, IIT Gandhinagar",
+      "publication_year": "2026",
+      "publication_title": "India Drought Monitor — Water & Climate Lab, IIT Gandhinagar",
+      "publication_url": "https://indiadroughtmonitor.in/",
+      "geographic_scope": "India (National, D0+ Drought Categories)",
+      "image_id": "fact_india_grace"
+    }
+  ],
+  "sdgs": [
+    {
+      "goal_number": 6,
+      "title": "Clean Water and Sanitation",
+      "local_icon_path": "assets/sdg/sdg_06.png",
+      "alignment_summary": "Tracks multi-decadal aquifer depth trajectories and seasonal recovery to support sustainable groundwater monitoring and local water stewardship.",
+      "official_source_url": "https://www.un.org/sustainabledevelopment/water-and-sanitation/"
+    },
+    {
+      "goal_number": 13,
+      "title": "Climate Action",
+      "local_icon_path": "assets/sdg/sdg_13.png",
+      "alignment_summary": "Integrates ERA5-Land temperature, potential evaporation, and IMD monsoon rainfall lookbacks to study climate-driven groundwater variability.",
+      "official_source_url": "https://www.un.org/sustainabledevelopment/climate-change/"
+    },
+    {
+      "goal_number": 2,
+      "title": "Zero Hunger",
+      "local_icon_path": "assets/sdg/sdg_02.png",
+      "alignment_summary": "Supports resilient agricultural water budgeting and irrigation planning in semi-arid rural communities reliant on seasonal aquifer recharge.",
+      "official_source_url": "https://www.un.org/sustainabledevelopment/hunger/"
+    }
+  ],
+  "geospatial": {
+    "layers": [
+      {
+        "id": "purandar_boundary",
+        "local_path": "assets/geo/purandar_boundary.geojson",
+        "title": "Purandhar (Purandar) Sub-district Administrative Boundary (IND ADM3)",
+        "source_organization": "Local Government Directory (lgdirectory.gov.in) via geoBoundaries (W&M geoLab)",
+        "original_url": "https://www.geoboundaries.org/api/current/gbOpen/IND/ADM3/",
+        "source_url": "https://geonode.pathwaysdata.com/layers/geonode:IND_ADM3",
+        "crs": "EPSG:4326 (WGS 84)",
+        "publication_year": "2018",
+        "calculated_area_km2": 1098.77,
+        "official_census_area_km2": 1101.65,
+        "station_containment_verified": "11 / 11 stations verified inside boundary",
+        "license": "Open Data Commons Open Database License 1.0 (ODbL 1.0)",
+        "license_url": "https://opendatacommons.org/licenses/odbl/1-0/"
+      }
+    ],
+    "basemaps": [
+      {
+        "id": "street",
+        "label": "Street (OpenStreetMap)",
+        "attribution": "© OpenStreetMap contributors (ODbL)"
+      },
+      {
+        "id": "terrain",
+        "label": "Terrain (OpenTopoMap SRTM)",
+        "attribution": "Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)"
+      },
+      {
+        "id": "satellite",
+        "label": "Satellite (Esri World Imagery)",
+        "attribution": "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+      },
+      {
+        "id": "minimal",
+        "label": "Minimal (CARTO Positron / Dark Matter)",
+        "attribution": "© OpenStreetMap contributors © CARTO"
+      }
+    ],
+    "omitted_layers_note": "Sub-taluka drainage networks, Bhima/Nira micro-watershed boundaries, and GSI geological formation polygons are omitted because verified open-licensed GIS vector datasets for Purandar Taluka are not bundled locally."
+  }
+}

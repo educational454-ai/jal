@@ -23,8 +23,8 @@ def render_research_header(theme: str = "light") -> None:
     </div>
     """, unsafe_allow_html=True)
 
-    # Preserved Telemetry Network & Hydrogeological Specifications in clean collapsible format
-    with st.expander("Telemetry Network & Hydrogeological Specifications", expanded=False):
+    # Preserved Monitoring Network & Hydrogeological Specifications in clean collapsible format
+    with st.expander("Monitoring Network & Hydrogeological Specifications", expanded=False):
         st.markdown("""
         <div class="telemetry-grid">
             <div class="telemetry-card">

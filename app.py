@@ -21,6 +21,7 @@ from components.header import render_research_header
 from components.sidebar import render_sidebar
 
 # Modular Screens
+from screens.home import render_home_screen
 from screens.overview import render_overview_screen
 from screens.groundwater_map import render_groundwater_map_screen
 from screens.forecast import render_forecast_screen
@@ -53,13 +54,18 @@ models = load_models()
 # Render Shared Sidebar Navigation & Header Banner
 # -------------------------------------------------------------
 selected_screen = render_sidebar()
-render_research_header(theme=current_theme)
+if selected_screen not in ("Home", "Groundwater Map", "Forecast", "Decision Support"):
+    render_research_header(theme=current_theme)
 
 # -------------------------------------------------------------
 # Modular Screen Router
 # -------------------------------------------------------------
-if "Overview" in selected_screen:
-    render_overview_screen(df, models)
+prev_screen = st.session_state.get("_last_rendered_screen")
+st.session_state["_screen_changed_on_render"] = (prev_screen is not None and prev_screen != selected_screen)
+st.session_state["_last_rendered_screen"] = selected_screen
+
+if selected_screen == "Home" or "Overview" in selected_screen:
+    render_home_screen(df, models)
 
 elif "Map" in selected_screen:
     render_groundwater_map_screen(df)
