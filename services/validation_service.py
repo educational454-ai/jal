@@ -111,6 +111,9 @@ def build_validation_dataset() -> pd.DataFrame:
             geo_stations = json.load(fh).get("stations", {})
 
     import joblib
+    from services.model_service import ensure_pickle_runtime_compat
+
+    ensure_pickle_runtime_compat()
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InconsistentVersionWarning)

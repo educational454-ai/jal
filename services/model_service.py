@@ -1,16 +1,36 @@
 """Model loading and inference services for BhujalDrishti."""
 import os
+import sys
 import json
 import warnings
 import joblib
+import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.exceptions import InconsistentVersionWarning
 
 
+def ensure_pickle_runtime_compat() -> None:
+    """Bridge NumPy 1.x/2.x and sklearn._loss pickle module aliases across environments."""
+    if "numpy._core" not in sys.modules:
+        try:
+            import numpy._core  # noqa: F401
+        except ModuleNotFoundError:
+            if hasattr(np, "core"):
+                sys.modules["numpy._core"] = np.core
+                if hasattr(np.core, "multiarray"):
+                    sys.modules["numpy._core.multiarray"] = np.core.multiarray
+    try:
+        import sklearn._loss._loss as _sk_loss  # noqa: F401
+        sys.modules.setdefault("_loss", _sk_loss)
+    except Exception:
+        pass
+
+
 @st.cache_resource
 def load_models() -> dict:
     """Load machine learning models and evaluation metadata artifacts."""
+    ensure_pickle_runtime_compat()
     models = {}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InconsistentVersionWarning)
